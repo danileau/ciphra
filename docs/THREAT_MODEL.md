@@ -9,7 +9,7 @@ production deploy stack (`golive/`) and how each is bounded.
 If you only have time for one, read `SECURITY_MODEL.md` first. This document
 assumes you've read it.
 
-**Last updated:** 2026-11-12
+**Last updated:** 2026-11-29
 **Deploy stack reviewed:** `golive/` + CI/CD revision 2026-08-30
 (pull-based CD, cosign-signed images, scanner edge-blocking, daily edge-drift
 monitor, weekly posture digest, recorded schema migrations)
@@ -234,7 +234,7 @@ itself. The master key never leaves the BROWSER layer.
 | JS swap | Server-served bundle | A, B, C | ❌ Structural - see §5 |
 | Backup leak | R2 / Swiss Backup | D | ✅ age-encrypted + protocol-layer ciphertext underneath |
 | Postgres dump leak | VPS compromise | A, B | ✅ Patient health data is ciphertext at rest |
-| Container CVE | Docker base images | E (sophisticated) | ✅ Daily Trivy scan of repo + published ghcr images (`security-scan.yml`), fresh DB, fails on HIGH/CRITICAL |
+| Container CVE | Docker base images | E (sophisticated) | ✅ Daily Trivy scan of repo + the images prod runs (newest `deploy-*` tag, `security-scan.yml`), fresh DB, fails on HIGH/CRITICAL, red pushes ntfy. Gap: Trivy does not fingerprint the `node` binary, so Node security releases are tracked by hand from the Node release notes (playbook: `OPERATIONS.md` → "The security scan is red") |
 | Supply-chain (npm/pip) | Build-time | E (sophisticated) | ⚠️ Lockfiles + `trivy fs` in CI (Python deps resolved first by `scripts/resolve-pydeps.sh`, since `trivy fs` reads only `==` pins and `api/requirements*.txt` carry `>=` floors) + grouped Dependabot (majors solo-PR'd); images cosign-signed (keyless, Rekor-logged) so the registry→VPS hop is verified; SBOM declined 2026-08-23 (Trivy covers detection; provenance has no consumer here) |
 | Tampered deploy image | Registry → VPS | C, E | ✅ Pull-based CD digest-verifies the cosign signature (workflow identity on `main`) before restart; a tag alone cannot deploy unsigned bits |
 | Side-channel (timing) | API auth verification | A, E (sophisticated) | ✅ Constant-time hash compare (`hmac.compare_digest` in `verify_auth`) |

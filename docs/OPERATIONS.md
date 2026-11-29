@@ -757,23 +757,93 @@ underneath you. The watcher pins HTTP/1.1 for exactly this reason (2026-09-01).
 ### Rate limits (where a 429/503 comes from)
 
 Two layers. **nginx** (`nginx/ciphra.conf`, per client IP after
-`real_ip_header CF-Connecting-IP`) rejects with **503** when a zone overflows:
+`real_ip_header CF-Connecting-IP`) rejects when a zone overflows. The status
+depends on the zone:
 
-| Zone | Rate | Location (burst) |
-|---|---|---|
-| `api_login` | 10 r/m | `/api/(login\|register\|recover\|change-password)` (burst 5) |
-| `api_batch` | 120 r/m | `= /api/documents/batch` (burst 20) |
-| `api_general` | 120 r/m | `/api/` (burst 20) |
-| `assets` | 1200 r/m | `/_app/immutable/` (burst 200) |
-| `public` | 300 r/m | `/` (burst 50) |
+| Zone | Rate | Location (burst) | Refusal |
+|---|---|---|---|
+| `api_login` | 10 r/m | `/api/(login\|register\|recover\|change-password)` (burst 5) | 503 |
+| `api_batch` | 120 r/m | `= /api/documents/batch` (burst 20) | 503 |
+| `api_general` | 120 r/m | `/api/` (burst 20) | 503 |
+| `assets` | 1200 r/m | `/_app/immutable/` (burst 200) | 429 |
+| `public` | 300 r/m | `/` (burst 50) | 429 |
+
+The page zones answer **429** since #265 (1.5.6), via `limit_req_status 429`.
+Before that every zone used nginx's default 503, so a scanner tripping
+`public` showed up in the nightly error digest as a burst of 5xx (see
+[the digest section below](#the-nightly-error-digest-shows-a-5xx-spike)).
+The `/api/` zones keep **503 on purpose**: the login and signup forms read
+any 429 as "account locked for 15 minutes", which would be wrong for a
+per-IP edge limit, and the offline outbox already retries both codes. Do
+not add `limit_req_status` to an `/api/` block;
+`frontend/src/lib/nginx-scanner-sink.test.ts` fails CI if you do.
 
 **flask-limiter** in the API (Redis-backed, survives app restarts) answers
 **429** per route, on top of the per-account login lockout.
 
 `assets` exists since #247 (1.5.3): a cold load after a deploy fetches dozens
 of hashed chunks at once, which used to exhaust the `public` budget - blank
-page, 503s on `/_app/immutable/*`. If that symptom comes back, look at this
-zone first.
+page, 503s on `/_app/immutable/*` (today it would be 429s). If that symptom
+comes back, look at this zone first.
+
+### The nightly error digest shows a 5xx spike
+
+`metrics/error_digest.sh` counts API `ERROR`/`Traceback` lines and every nginx
+access-log line with a 5xx status. Before suspecting the app, work out who
+caused the lines:
+
+1. **Group by client IP first, not by user agent.** On 2026-11-23 the digest
+   reported 133 lines that looked like `Claude-SearchBot` traffic. All of
+   them came from one IP that spoofed a different crawler UA on each request
+   (Claude-SearchBot, Googlebot, ...) while it swept for config files. The UA
+   in a log line proves nothing.
+2. **Look for nginx's own refusals.** A `503` with a small fixed body size
+   (`503 190`) on an `/api/` path is a `limit_req` refusal from nginx, not an
+   app error. On the page zones that is now a 429 and is no longer counted.
+3. **Check what the paths are.** Probe paths (`.env`, `.next/`, `env.json`,
+   `swagger.json`, `/actuator`, ...) belong in the 444 sink in
+   `nginx/ciphra.conf`. Add new families there, keep the list tight, and run
+   `npm test` in `frontend/`: `nginx-scanner-sink.test.ts` checks that no sink
+   rule matches a real route under `src/routes` or a file under `static/`, and
+   that the listed probes are sunk.
+
+A sunk probe is logged by nginx as `444` (not a 5xx, so the digest ignores
+it). Cloudflare sees the origin close the connection and shows it as **520** in
+its analytics. That is expected and is not an outage.
+
+### The security scan is red
+
+`security-scan.yml` scans the images of the newest `deploy-*` tag, so a fix
+counts only once it is **released and deployed**. A merge alone rebuilds the
+images but leaves the scan red. What fixes what:
+
+- **OS library CVEs** (openssl, libxml2, krb5, zstd, ...) in any image: a
+  fresh build. Every Dockerfile runs `apk upgrade` / `apt-get upgrade` behind a
+  `CACHEBUST` build arg that `release-images.yml` sets to the run id, so the
+  next merge picks up the patched packages without a file change. Release and
+  deploy it.
+- **The `nginx` package itself**: bump the base tag in `nginx/Dockerfile.prod`
+  (`FROM nginx:1.30.x-alpine`). The nginx.org apk repository is removed after
+  the base image is built, so `apk upgrade` cannot move nginx. Dependabot
+  proposes nginx patch bumps only; moving to a new minor (an odd minor is
+  the mainline branch) is a manual decision.
+- **Node.js**: Trivy does **not** fingerprint the `node` binary in the
+  frontend image, so a Node security release never turns the scan red. Read
+  the Node security release notes (nodejs.org/en/blog) when patching and
+  bump the pinned `node:24.x.y-alpine` in both stages of
+  `frontend/Dockerfile.prod`.
+- **Python packages**: `api/requirements.txt` carries `>=` floors, so a fresh
+  build already installs the newest release. Raise a floor only to keep a
+  vulnerable version from ever being installed again.
+- **npm packages**: the lockfile is the source; a Dependabot PR or a fix PR.
+  If several Dependabot PRs are open and each fails only `trivy`, bundle the
+  bumps into one PR: the PR gate scans the whole lockfile, so each single
+  bump stays red on the CVEs the others fix (2026-10, #225).
+
+Confirm locally before you open the PR: build the image with
+`docker build --network=host` and run
+`trivy image --severity HIGH,CRITICAL <image>`. After the deploy, run
+`gh workflow run security-scan.yml --ref main` instead of waiting a day.
 
 ### Rate-limiter doesn't seem to work
 
@@ -895,7 +965,11 @@ announcement / Verbände).
 - ✅ **Scanner edge-blocking (done 2026-06-12)** - Cloudflare Bot Fight
   Mode + a custom WAF rule block `*.php` / dotfile / CMS probe paths at
   the edge (403). Origin-side companion: the nginx 444 sink in
-  `nginx/ciphra.conf`. Login bruteforce is still bounded by
+  `nginx/ciphra.conf`, extended in #265 (1.5.6) to framework build dirs
+  (`.next/`, `.nuxt/`, ...), config/secret JSON (`env.json`,
+  `swagger.json`, ...), bundler configs, `.prisma`, `/actuator` and
+  similar, and guarded by `nginx-scanner-sink.test.ts` (see
+  [the digest section](#the-nightly-error-digest-shows-a-5xx-spike)). Login bruteforce is still bounded by
   flask-limiter + per-account lockout + the nginx `api_login` zone. The
   dedicated CF rate-limit rule on `/api/login` is now spec'd as an operator
   step - see "Track 3 P0 hardening" above (3.2).
