@@ -13,6 +13,17 @@ app at **/docs → Changelog** and here on the public repo.
 
 <!-- Nothing yet. Pending entries live in changelog.d/ - see changelog.d/README.md. -->
 
+## [1.5.6] - 2026-11-29
+
+### Security
+- Updated the runtime behind ciphra's pages to Node.js 24.22.3 and the web
+  server in front of it to nginx 1.30.8, and rebuilt all three server images
+  on current system packages, picking up fixed Kerberos, compression and XML
+  libraries. The flaws fixed upstream are in features ciphra does not switch
+  on, so none was exploitable here - patched regardless.
+- The web server now turns away automated probes for configuration and
+  secret files that ciphra does not have, before they reach the app.
+
 ## [1.5.5] - 2026-11-21
 
 ### Security
@@ -443,7 +454,8 @@ above.
   and the admin surface. (Established feature set - see
   [`docs/FEATURES.md`](docs/FEATURES.md).)
 
-[Unreleased]: https://github.com/danileau/ciphra/compare/v1.5.5...HEAD
+[Unreleased]: https://github.com/danileau/ciphra/compare/v1.5.6...HEAD
+[1.5.6]: https://github.com/danileau/ciphra/releases/tag/v1.5.6
 [1.5.5]: https://github.com/danileau/ciphra/releases/tag/v1.5.5
 [1.5.4]: https://github.com/danileau/ciphra/releases/tag/v1.5.4
 [1.5.3]: https://github.com/danileau/ciphra/releases/tag/v1.5.3
