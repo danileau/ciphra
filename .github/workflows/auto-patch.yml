@@ -23,6 +23,11 @@
 # and additionally REFUSES a patch tag whose commit is not the one already
 # live, and stops patching a commit after a patch of it failed health.
 #
+# ARMING: the tag is pushed only when the repo variable AUTO_PATCH_ENABLED is
+# 'true' (Settings -> Secrets and variables -> Actions -> Variables). Set it
+# once the VPS runs the ciphra-autodeploy that knows patch tags; until then
+# every run is a dry run and says so.
+#
 # Rollback of a patch: the wizard's `r` on the same commit (deploys the
 # unpatched `:<sha>` images). Pause the lane: disable this workflow.
 name: Auto-patch
@@ -208,7 +213,7 @@ jobs:
           done
       - name: Push the deploy tag
         id: push
-        if: steps.g.outputs.deploy == 'true' && inputs.dry-run != true
+        if: steps.g.outputs.deploy == 'true' && inputs.dry-run != true && vars.AUTO_PATCH_ENABLED == 'true'
         run: |
           # The operator may have deployed while this ran. A patch tag pushed now
           # would be the newest and roll prod back to the old commit; the VPS
@@ -239,6 +244,7 @@ jobs:
           INTRODUCED: ${{ steps.g.outputs.introduced_summary }}
           NEW: ${{ needs.live.outputs.new }}
           OUTCOME: ${{ job.status }}
+          ARMED: ${{ vars.AUTO_PATCH_ENABLED }}
         run: |
           if [ "$PUSHED" = "true" ]; then
             title="ciphra auto-patch: deploying $NEW"; prio=default
@@ -249,7 +255,7 @@ jobs:
             body="Gate, signature check or tag push failed. Prod is unchanged. $RUN_URL"
           elif [ "$DEPLOY" = "true" ]; then
             title="ciphra auto-patch: built $NEW, not tagged"; prio=default
-            body="Dry run, or the live tag moved during the run. Fixes: $FIXED"
+            body="Dry run, lane not armed (AUTO_PATCH_ENABLED=${ARMED:-unset}), or the live tag moved during the run. Fixes: $FIXED"
           else
             title="ciphra auto-patch: not deploying"; prio=high
             body="$REASON. Introduced: $INTRODUCED. Still open: $LEFT"

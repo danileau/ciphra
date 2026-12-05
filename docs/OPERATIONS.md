@@ -484,6 +484,11 @@ One-time repo settings lane 2 needs (operator): Settings → Actions → General
 
 **Operating it:**
 
+- *Arming lane 1*: it pushes deploy tags only while the repo variable
+  `AUTO_PATCH_ENABLED` is `true` (Settings → Secrets and variables → Actions →
+  Variables). Unset or anything else = every run is a dry run. Set it only on
+  a VPS whose `ciphra-autodeploy` has the patch-tag checks (2026-12-05+).
+
 - *Pause lane 1*: disable the **Auto-patch** workflow (Actions → Auto-patch →
   ⋯ → Disable). *Pause lane 2*: disable **Dependabot auto-merge**.
 - *Run lane 1 now*: `gh workflow run auto-patch.yml --ref main`, with
