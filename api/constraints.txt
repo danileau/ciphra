@@ -1,0 +1,10 @@
+# Python constraints for the api image. EMPTY ON PURPOSE in the repo.
+#
+# Normal builds: no effect - requirements.txt carries `>=` floors and every
+# build installs the newest releases.
+#
+# Auto-patch rebuilds (lane 1, .github/workflows/auto-patch.yml): the
+# workflow appends the exact package versions of the LIVE api image here
+# before building, so the rebuild changes OS packages only and never the
+# Python code prod runs. A Python fix arrives through a Dependabot PR and a
+# normal deploy, not through the night lane.

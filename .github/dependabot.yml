@@ -4,8 +4,13 @@
 #
 # Discipline (feedback_dependabot_major_versions): NEVER blind-merge
 # major bumps - a major rides its own PR, gets read release notes, and
-# a local test pass. Minor/patch are grouped weekly to keep PR noise
-# down; they still go through CI like everything else.
+# a local test pass.
+#
+# Auto-merge (lane 2, 2026-12-05): PATCH updates merge on their own once the
+# required checks pass (.github/workflows/dependabot-auto-merge.yml). That is
+# why patches and minors are SEPARATE groups: a group PR is judged by its
+# biggest bump, so one minor in a mixed group would hold every patch in it
+# back for a human. Minors stay grouped weekly and wait for the operator.
 version: 2
 updates:
   - package-ecosystem: npm
@@ -14,8 +19,10 @@ updates:
       interval: weekly
       day: monday
     groups:
-      minor-and-patch:
-        update-types: [minor, patch]
+      patch:
+        update-types: [patch]
+      minor:
+        update-types: [minor]
     ignore:
       # Tailwind 4 is a ground-up rewrite (PostCSS plugin moved to
       # @tailwindcss/postcss, CSS-first config, changed default behaviours).
@@ -59,8 +66,10 @@ updates:
       interval: weekly
       day: monday
     groups:
-      minor-and-patch:
-        update-types: [minor, patch]
+      patch:
+        update-types: [patch]
+      minor:
+        update-types: [minor]
 
   # Base images are pinned to exact versions, so something has to move them:
   # a floating tag only refreshes when the image happens to be rebuilt.

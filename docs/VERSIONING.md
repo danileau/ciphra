@@ -143,6 +143,16 @@ tag, so all `[X.Y.Z]` links in `CHANGELOG.md` resolve.
 Users read what shipped at **`/docs` → Changelog** (in-app) and in
 [`CHANGELOG.md`](../CHANGELOG.md) on the public repo.
 
+### Auto-patch builds are not releases
+
+The night lane (`auto-patch.yml`, see `OPERATIONS.md` → Automatic patching)
+rebuilds the live commit on current OS packages and tags the images
+`<sha7>-p<UTC stamp>`. Same commit, same `VERSION`, same Python and npm set:
+nothing a user would notice changed, so there is no version bump, no
+changelog entry and no `vX.Y.Z` tag. The `X.Y.Z` image tag keeps pointing at
+the release build. Do not write a "rebuilt on current system packages"
+fragment for a patch the lane already shipped.
+
 ## Changelog entries: one file per change
 
 A change a user would notice gets its changelog entry **in the same PR**, as a

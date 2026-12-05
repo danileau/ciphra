@@ -422,9 +422,81 @@ The workflows:
   count into one 🟢/🟡/🔴 ntfy message. A report + **heartbeat**, not a gate -
   the green weekly push is how you tell "all clear" apart from "a monitor
   died". The daily jobs stay the blocking red alerts.
+- `auto-patch.yml` - **lane 1**, nightly 02:40 UTC. Rebuilds the live commit
+  on current OS packages and deploys it when that alone fixes a HIGH/CRITICAL
+  CVE. See [Automatic patching](#automatic-patching-lanes-1-and-2).
+- `dependabot-auto-merge.yml` - **lane 2**. Approves Dependabot PRs whose
+  biggest bump is a semver patch and sets them to auto-merge once the required
+  checks pass. See [Automatic patching](#automatic-patching-lanes-1-and-2).
 
-Deploys remain an operator action - CI never touches the VPS, and the
-VPS holds no GitHub credentials.
+New code reaches prod only through an operator deploy (the wizard). The one
+exception is lane 1, which redeploys the SAME commit with patched OS packages.
+CI never touches the VPS, and the VPS holds no GitHub credentials: lane 1
+only pushes a tag, which the VPS then checks.
+
+### Automatic patching (lanes 1 and 2)
+
+Since 2026-12-05. Before that every red scan cost the operator a PR, a
+release, a tag, the wizard and a manual scan, and almost all of them were OS
+libraries that a plain rebuild fixed.
+
+**Lane 1 - OS packages, fully automatic** (`.github/workflows/auto-patch.yml`):
+
+1. Resolve the live tag like the VPS does (newest `deploy-*`) and Trivy-scan
+   its three images.
+2. If no live image has a fixable HIGH/CRITICAL finding in an **OS package**,
+   stop. npm and Python findings are not fixed by a rebuild and go to lane 2
+   or a PR.
+3. Rebuild **the live commit** through `release-images.yml` (so the images
+   carry the release signature the VPS demands), tagged `<sha7>-p<UTC stamp>`.
+   The api's Python set is pinned to the live image (`api/constraints.txt`,
+   `scripts/live-pydeps.py`), and npm installs from the lockfile, so the
+   rebuild changes OS packages and nothing else. `:<sha>`, `:X.Y.Z` and
+   `:latest` are never moved.
+4. Scan the rebuilt images. `scripts/patch-gate.mjs` allows the deploy only
+   when the rebuild **fixes at least one live finding and introduces none**
+   (tested by `scripts/test-patch-gate.sh` in CI).
+5. Verify the signatures with the VPS's exact cosign identity, re-check that
+   the live tag did not move during the run, then push the annotated tag
+   `deploy-<sha7>-p<stamp>`.
+6. The VPS deploys it like any tag (pull, verify, restart, health check,
+   auto-rollback, ntfy "ciphra auto-patch OK"). `ciphra-autodeploy`
+   additionally **refuses a patch tag whose commit is not the live one**, and
+   after a patch fails its health check it **pauses patching of that commit**
+   until the next wizard deploy (`/var/lib/ciphra/patch-blocked`).
+
+ntfy tells you each night it acts: "deploying" with what it fixes and what is
+still open, "not deploying" when the gate refused (high priority: something
+needs a human), or "FAILED". A night with nothing to fix is silent; the
+04:20 scan then stays green.
+
+**Lane 2 - dependency patches, auto-merged** (`.github/workflows/dependabot-auto-merge.yml`):
+a Dependabot PR whose biggest bump is a **semver patch** is approved by the
+workflow and set to auto-merge (squash). GitHub merges it only once
+version-guard, frontend, api and trivy pass. Minor and major bumps wait for a
+human; `dependabot.yml` keeps patches and minors in separate groups so one
+minor doesn't hold the patches back. A merge produces signed images but does
+**not** deploy: lane-2 fixes reach prod with your next wizard deploy.
+
+One-time repo settings lane 2 needs (operator): Settings → Actions → General →
+**"Allow GitHub Actions to create and approve pull requests"** (off until
+2026-12-05), and Settings → General → "Allow auto-merge" (already on).
+
+**Operating it:**
+
+- *Pause lane 1*: disable the **Auto-patch** workflow (Actions → Auto-patch →
+  ⋯ → Disable). *Pause lane 2*: disable **Dependabot auto-merge**.
+- *Run lane 1 now*: `gh workflow run auto-patch.yml --ref main`, with
+  `-f dry-run=true` to build, scan and gate without tagging.
+- *Undo a patch*: the wizard's `r`, same commit. That redeploys the original
+  `:<sha>` images and lifts a patch pause.
+- *After "auto-patch FAILED health check"*: prod is already rolled back. The
+  newest `deploy-*` tag is now the failed patch, so `security-scan.yml` and
+  the wizard's "currently deployed" line describe the patch, not what runs,
+  until you deploy with the wizard. Read `journalctl -u ciphra-deploy` and
+  `docker logs` for the patched images before redeploying.
+- In the wizard, a patched live commit shows as `auto-patched: images
+  <sha>-p<stamp>`. Rollback rows are per commit; patch tags fold into theirs.
 
 ### Standard deploy (pull-based CD, since 2026-06-12)
 
@@ -814,14 +886,17 @@ its analytics. That is expected and is not an outage.
 ### The security scan is red
 
 `security-scan.yml` scans the images of the newest `deploy-*` tag, so a fix
-counts only once it is **released and deployed**. A merge alone rebuilds the
-images but leaves the scan red. What fixes what:
+counts only once it is **deployed**. A merge alone rebuilds the images but
+leaves the scan red. What fixes what:
 
-- **OS library CVEs** (openssl, libxml2, krb5, zstd, ...) in any image: a
-  fresh build. Every Dockerfile runs `apk upgrade` / `apt-get upgrade` behind a
-  `CACHEBUST` build arg that `release-images.yml` sets to the run id, so the
-  next merge picks up the patched packages without a file change. Release and
-  deploy it.
+- **OS library CVEs** (openssl, libxml2, krb5, zstd, ...) in any image:
+  **lane 1 does this on its own** the night after the fix reaches
+  Alpine/Debian ([Automatic patching](#automatic-patching-lanes-1-and-2)).
+  If the scan is still red on an OS package the morning after, read that
+  night's Auto-patch run: it says whether the gate refused or the build
+  failed. Manual route: every Dockerfile runs `apk upgrade` /
+  `apt-get upgrade` behind a `CACHEBUST` build arg, so any merge plus a
+  wizard deploy picks up the patched packages without a file change.
 - **The `nginx` package itself**: bump the base tag in `nginx/Dockerfile.prod`
   (`FROM nginx:1.30.x-alpine`). The nginx.org apk repository is removed after
   the base image is built, so `apk upgrade` cannot move nginx. Dependabot
@@ -833,9 +908,14 @@ images but leaves the scan red. What fixes what:
   bump the pinned `node:24.x.y-alpine` in both stages of
   `frontend/Dockerfile.prod`.
 - **Python packages**: `api/requirements.txt` carries `>=` floors, so a fresh
-  build already installs the newest release. Raise a floor only to keep a
+  build from main already installs the newest release; deploy it with the
+  wizard. Lane 1 deliberately does NOT do this: it pins the live Python set,
+  so new Python code never ships unattended. Raise a floor only to keep a
   vulnerable version from ever being installed again.
-- **npm packages**: the lockfile is the source; a Dependabot PR or a fix PR.
+- **npm packages**: the lockfile is the source. A patch-level Dependabot PR
+  merges itself (lane 2); a minor/major one, or a transitive pin in
+  `overrides`, needs a PR you merge. Either way it reaches prod with the next
+  wizard deploy.
   If several Dependabot PRs are open and each fails only `trivy`, bundle the
   bumps into one PR: the PR gate scans the whole lockfile, so each single
   bump stays red on the CVEs the others fix (2026-10, #225).

@@ -154,13 +154,20 @@ git fetch -q "$REMOTE" main 'refs/tags/*:refs/tags/*' 2>/dev/null \
 # Currently-targeted deploy = newest deploy-* tag by creatordate (what the VPS
 # timer picks). This is what SHOULD be live right now.
 LIVE_TAG="$(git tag --sort=-creatordate -l 'deploy-*' | head -1 || true)"
-LIVE_SHA="${LIVE_TAG#deploy-}"
+LIVE_IMG="${LIVE_TAG#deploy-}"
+# An auto-patch tag (auto-patch.yml) is `deploy-<sha>-p<stamp>`: the same
+# commit rebuilt on current OS packages. Everything below reasons about the
+# COMMIT, so strip the suffix; LIVE_IMG keeps the image tag for display.
+LIVE_SHA="${LIVE_IMG%%-p*}"
 
 # Live health probe (best-effort; view-only users still get this).
 HEALTH="$(curl -s -o /dev/null -w '%{http_code}' --max-time 5 "$HEALTH_URL" 2>/dev/null || echo '000')"
 if [ "$HEALTH" = "200" ]; then HSTR="${GRN}healthy (200)${R}"; else HSTR="${RED}not 200 (${HEALTH})${R}"; fi
 if [ -n "$LIVE_SHA" ]; then
   echo "${B}Currently deployed:${R} ${CYN}${LIVE_SHA}${R}  ${DIM}$(git log -1 --format='%s' "$LIVE_SHA" 2>/dev/null || echo '(commit not local)')${R}"
+  if [ "$LIVE_IMG" != "$LIVE_SHA" ]; then
+    echo "  ${DIM}auto-patched: images ${LIVE_IMG} (same commit, current OS packages)${R}"
+  fi
 else
   echo "${B}Currently deployed:${R} ${DIM}(no deploy-* tag found)${R}"
 fi
@@ -179,7 +186,7 @@ done < <(gh run list --workflow=release-images.yml -L 60 \
 
 # Existing deploy tags (so we can flag already-deployed commits).
 declare -A DEPLOYED
-while read -r t; do [ -n "$t" ] && DEPLOYED["${t#deploy-}"]=1; done \
+while read -r t; do [ -n "$t" ] && DEPLOYED["${t%%-p*}"]=1; done \
   < <(git tag -l 'deploy-*' | sed 's/^deploy-//')
 
 # Walk the last WINDOW commits on origin/main.
@@ -258,7 +265,10 @@ esac
 if [ "$choice" = "r" ] || [ "$choice" = "R" ]; then
   echo
   echo "${B}Previously-deployed commits (rollback / force-redeploy):${R}"
-  mapfile -t RB < <(git tag --sort=-creatordate -l 'deploy-*' | sed 's/^deploy-//' | head -20)
+  # One row per COMMIT: auto-patch tags fold into their commit. Redeploying a
+  # commit ships its original `:<sha>` images; the night lane re-patches them
+  # if a rebuild fixes anything.
+  mapfile -t RB < <(git tag --sort=-creatordate -l 'deploy-*' | sed 's/^deploy-//; s/-p.*//' | awk '!seen[$0]++' | head -20)
   j=0
   for sha in "${RB[@]}"; do
     j=$((j+1))
