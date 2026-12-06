@@ -266,7 +266,14 @@ just retry). Common failure modes:
 Full runbook: `memory/project_age_key_rotation_runbook.md` (operator
 personal memory). Summary:
 
-1. Generate new keypair INTO A FILE (`age-keygen -o file`), never stdout
+1. Generate new keypair INTO A FILE (`age-keygen -pq -o file`), never stdout.
+   `-pq` makes a hybrid post-quantum key (ML-KEM-768 + X25519, recipient
+   starts `age1pq1`; age >= 1.4 makes it the default); it needs age >= 1.3
+   on BOTH the laptop and the VPS
+   (`age --version`). A classical X25519 recipient lets anyone who copies a
+   backup today open it once a quantum computer exists - the backups sit
+   offsite for up to 90 days. `docs/SECURITY_MODEL.md` -> Post-quantum
+   readiness promises this from the 2027-01 rotation on.
 2. Tighten perms (`chmod 600`)
 3. Extract pubkey: `grep "public key" newfile` (NEVER `cat`/`head` the whole file)
 4. Paper-stash new private on NEW cards, destroy OLD paper, update rotation log

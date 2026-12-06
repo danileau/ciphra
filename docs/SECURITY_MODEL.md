@@ -68,6 +68,16 @@ A 12-word code from a 300-word list, shown once at registration: eleven random w
 
 Each grant is a separate AES-GCM-wrap of the patient's master_key, derived from a separate "family code" - six random words plus a checksum word (about 49 bits; the key derivation is Argon2id, and claim attempts are rate-limited). The wrapped blob is stored server-side (`family_grants.wrapped_master`). To use it, the caregiver must know the family code; their browser derives `family_key`, unwraps the blob locally, and claims the grant by sending `SHA-256(family_key)`. The server stores only `SHA-256` of that proof and never receives `family_key` itself. (Until November 2026 the browser sent `family_key` itself.) **Important:** revoking a grant stops new server-side access but does not retract data the caregiver already downloaded - we cannot reach into their device.
 
+### Post-quantum readiness
+
+A large enough quantum computer would break the public-key cryptography the internet runs on (RSA, elliptic curves such as X25519 and P-256), and someone could record encrypted traffic today and decrypt it once such a machine exists ("harvest now, decrypt later"). Symmetric cryptography is not broken the same way: the best known quantum attack (Grover's algorithm) at most halves the effective key length, so AES-256 keeps about 128 bits of security.
+
+- **Your data uses no public-key cryptography at all.** Everything above is symmetric: Argon2id, AES-256-GCM, SHA-256. There is no key pair in your account a quantum computer could break to reach your entries. `frontend/src/lib/post-quantum.test.ts` fails CI if public-key cryptography is ever added to the browser's crypto code without this section being revisited.
+- **The connection to ciphra uses hybrid post-quantum key exchange.** Browser to Cloudflare negotiates `X25519MLKEM768` (ML-KEM-768, NIST FIPS 203, combined with X25519) when your browser supports it - current Chrome, Edge, Firefox and Safari do; an older browser falls back to X25519 alone. The Cloudflare to server hop is pinned to the same group first (`ssl_ecdh_curve` in `nginx/ciphra.conf`).
+- **Sessions** are signed with HMAC-SHA256 (HS256), a symmetric scheme.
+- **Not post-quantum yet:** signatures. TLS certificates (ECDSA P-256) and our container image signatures (Sigstore) are classical. That is not a harvest-now risk - a signature can only be forged once a quantum computer exists, not after the fact - and no post-quantum alternative is deployable for them yet. We will switch when one is.
+- **Not post-quantum yet: server backups.** The nightly database backup is encrypted with [age](https://age-encryption.org) to an offline X25519 key - classical. The backup holds what the server holds (ciphertext, `encrypted_master` blobs, account metadata), so breaking it would not reveal your entries, but it would allow offline password guessing against them. The key is due to be replaced at the 2027-01 rotation by a hybrid post-quantum one (ML-KEM-768 + X25519); backups made before that age out within 90 days.
+
 ---
 
 ## What the server can see
