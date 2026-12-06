@@ -66,7 +66,7 @@ without it. Generate one with `python -c 'import secrets; print(secrets.token_he
 | [LICENSE](LICENSE)                           | GNU Affero General Public License v3.0 - the terms ciphra is offered under |
 | [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md) | Third-party code that ships inside ciphra, and its licenses |
 | [frontend/src/lib/components/README.md](frontend/src/lib/components/README.md) | The design-system reference (components, tokens) |
-| [docs/archive/](docs/archive/)               | Retired specs and origin documents, kept for provenance |
+| [legacy/](legacy/)             | Retired code and docs (incl. the old docs/archive), kept for provenance; nothing in it is built or shipped |
 
 ## Tech stack
 

@@ -135,7 +135,7 @@ symptom or episode data can reach it.
 
 This PDF is the moment health data leaves the device - once saved, the file is
 plaintext, so the export UI says so explicitly. (History: a single-page
-rewrite was attempted and retired; see `docs/archive/CLINICAL_HANDOFF.md`.)
+rewrite was attempted and retired; see `legacy/docs/archive/CLINICAL_HANDOFF.md`.)
 
 ## Frontend layout
 

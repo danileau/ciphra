@@ -13,7 +13,7 @@
  *
  * This is not a style rule. A stated-period-vs-actual-content mismatch is
  * the documented reason the previous renderer was deleted:
- * docs/archive/CLINICAL_HANDOFF.md:6-8 - the export showed "last 90 days
+ * legacy/docs/archive/CLINICAL_HANDOFF.md:6-8 - the export showed "last 90 days
  * (count: 1)" when the user had selected 2 years. And the correct rule was
  * already written: PDF_DESIGN_SPEC §15, "The date range must appear on
  * page 1."

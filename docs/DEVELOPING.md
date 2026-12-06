@@ -197,13 +197,14 @@ ciphra/
 ├── .env.example              env template
 ├── docs/                     ARCHITECTURE, DEVELOPING, FEATURES, OPERATIONS,
 │                             SECURITY_MODEL, THREAT_MODEL, INCIDENT_RESPONSE,
-│                             VERSIONING, backlog, incidents/, archive/
+│                             VERSIONING, backlog, incidents/
 ├── api/
 │   ├── server.py             the whole Flask API
 │   ├── seed_*.py             demo-data seed scripts
 │   └── tests/                pytest suite
 ├── nginx/                    edge config (default.conf dev, ciphra.conf prod)
 ├── scripts/                  deploy wizard, changelog + version tooling, scan helpers
+├── legacy/                   retired code + docs, never built or shipped (see legacy/README.md)
 └── frontend/
     └── src/
         ├── routes/           SvelteKit pages
