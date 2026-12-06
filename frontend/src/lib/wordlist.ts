@@ -1,6 +1,7 @@
 /**
  * Recovery code wordlist (300 words).
- * 12 words with checksum ≈ 99 bits entropy.
+ * 12 words = 11 random + 1 checksum word ≈ 90 bits of entropy (log2(300) ≈ 8.23
+ * bits per random word; the checksum word adds none).
  * Single source of truth - server does not need this list anymore
  * (codes are generated and validated client-side).
  */
@@ -51,7 +52,7 @@ export function generateRecoveryCode(wordCount = 12): string {
 
 /**
  * Family code: 6 words + 1 checksum word. Meant to be spoken aloud or typed
- * from a phone screen. Lower entropy than a recovery code (~56 bits vs ~99)
+ * from a phone screen. Lower entropy than a recovery code (~49 bits vs ~90)
  * but adequate given per-grant rate limits and that the attacker also needs
  * the grant_id from the URL or manual share.
  */

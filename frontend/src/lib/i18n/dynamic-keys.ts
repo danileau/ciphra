@@ -197,8 +197,9 @@ export const ORPHAN_AUDIT_BACKLOG: readonly string[] = [
 	'landing.feature_custom_desc',
 	'landing.footer_features',
 
-	// Tech / crypto explanation - page likely deleted or merged into
-	// /privacy. Suspected dead.
+	// Tech / crypto explanation - live in routes/+page.svelte (#technical):
+	// the cards look these up via `$t(step.titleKey)` / `$t(choice.descKey)`,
+	// which the static scan cannot see. Not dead.
 	'tech.flow_register_title',
 	'tech.flow_register_desc',
 	'tech.flow_login_title',
@@ -217,6 +218,8 @@ export const ORPHAN_AUDIT_BACKLOG: readonly string[] = [
 	'tech.why_metadata_desc',
 	'tech.why_hardening_title',
 	'tech.why_hardening_desc',
+	'tech.why_pq_title',
+	'tech.why_pq_desc',
 
 	// Setup wizard - live wizard uses a DIFFERENT subset of setup.*
 	// keys. These look redundant but the wizard is structurally

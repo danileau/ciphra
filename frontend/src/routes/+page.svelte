@@ -405,6 +405,14 @@
   +-- {$t('landing.security_hierarchy_recovery')}</pre>
 				</div>
 			</div>
+
+			<!-- Post-quantum readiness, plain language. Source of truth:
+			     docs/SECURITY_MODEL.md "Post-quantum readiness"; the technical
+			     version is the tech.why_pq card below. -->
+			<div class="rounded-xl p-6 md:p-8 mt-6" style="background: var(--surface-muted); border: 1px solid var(--border);">
+				<h3 class="font-bold text-lg mb-3" style="color: var(--text-primary);">{$t('landing.security_quantum_title')}</h3>
+				<p class="leading-relaxed max-w-3xl" style="color: var(--text-secondary);">{$t('landing.security_quantum_desc')}</p>
+			</div>
 		</div>
 	</section>
 
@@ -518,7 +526,8 @@
 							{ titleKey: 'tech.why_aes_title', descKey: 'tech.why_aes_desc', borderColor: 'var(--brand)' },
 							{ titleKey: 'tech.why_client_title', descKey: 'tech.why_client_desc', borderColor: 'var(--ochre)' },
 							{ titleKey: 'tech.why_metadata_title', descKey: 'tech.why_metadata_desc', borderColor: 'var(--brand)' },
-							{ titleKey: 'tech.why_hardening_title', descKey: 'tech.why_hardening_desc', borderColor: 'var(--olive)' }
+							{ titleKey: 'tech.why_hardening_title', descKey: 'tech.why_hardening_desc', borderColor: 'var(--olive)' },
+							{ titleKey: 'tech.why_pq_title', descKey: 'tech.why_pq_desc', borderColor: 'var(--ochre)' }
 						] as choice}
 							<div class="card rounded-xl p-6" style="border-left: 4px solid {choice.borderColor};">
 								<h3 class="font-bold text-base mb-3" style="color: var(--text-primary);">{$t(choice.titleKey)}</h3>
@@ -543,7 +552,7 @@
 							<svg class="w-4 h-4" fill="currentColor" viewBox="0 0 24 24" aria-hidden="true"><path d="M9.4 16.6 4.8 12l4.6-4.6L8 6l-6 6 6 6zm5.2 0 4.6-4.6-4.6-4.6L16 6l6 6-6 6z"/></svg>
 							{sourceLabel(sourceUrl)}
 						</a>
-						<!-- 3-step verification list - condensed from docs/SECURITY_MODEL.md
+						<!-- 4-step verification list - condensed from docs/SECURITY_MODEL.md
 							 §"How to verify our claims yourself". Each step is
 							 verifiable in <2 minutes by anyone with browser
 							 DevTools. Inline <code> spans live in i18n values
@@ -561,6 +570,10 @@
 							<li class="flex gap-3 text-sm leading-relaxed" style="color: var(--text-secondary);">
 								<span class="font-mono text-xs shrink-0 w-5 text-center pt-0.5" style="color: var(--text-muted);">03</span>
 								<span>{@html $t('tech.verify_step_3')}</span>
+							</li>
+							<li class="flex gap-3 text-sm leading-relaxed" style="color: var(--text-secondary);">
+								<span class="font-mono text-xs shrink-0 w-5 text-center pt-0.5" style="color: var(--text-muted);">04</span>
+								<span>{@html $t('tech.verify_step_4')}</span>
 							</li>
 						</ol>
 						<div class="grid grid-cols-1 sm:grid-cols-3 gap-4">
