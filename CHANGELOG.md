@@ -13,6 +13,22 @@ app at **/docs → Changelog** and here on the public repo.
 
 <!-- Nothing yet. Pending entries live in changelog.d/ - see changelog.d/README.md. -->
 
+## [1.6.0] - 2026-12-06
+
+### Added
+- **The start page now explains how ciphra is ready for quantum computers.**
+  A short section under "Zero-knowledge architecture" says in plain words why
+  your entries stay protected, and the technical details add the cryptography
+  behind it and a way to check the connection yourself.
+
+### Security
+- **Post-quantum key exchange on every hop.** Your connection to ciphra
+  already used hybrid post-quantum encryption (ML-KEM-768 with X25519) from
+  your browser to our edge; the hop from the edge to our server now asks for
+  it first too, instead of relying on a default. Your health data itself
+  never depended on this: it is protected by symmetric encryption only, which
+  quantum computers are not known to break.
+
 ## [1.5.7] - 2026-12-06
 
 ### Security
@@ -461,7 +477,8 @@ above.
   and the admin surface. (Established feature set - see
   [`docs/FEATURES.md`](docs/FEATURES.md).)
 
-[Unreleased]: https://github.com/danileau/ciphra/compare/v1.5.7...HEAD
+[Unreleased]: https://github.com/danileau/ciphra/compare/v1.6.0...HEAD
+[1.6.0]: https://github.com/danileau/ciphra/releases/tag/v1.6.0
 [1.5.7]: https://github.com/danileau/ciphra/releases/tag/v1.5.7
 [1.5.6]: https://github.com/danileau/ciphra/releases/tag/v1.5.6
 [1.5.5]: https://github.com/danileau/ciphra/releases/tag/v1.5.5
