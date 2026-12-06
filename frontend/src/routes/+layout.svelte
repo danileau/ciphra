@@ -32,6 +32,11 @@
 	import de from '#lib/i18n/de.ts';
 	import { sweepLegacyLocalStorage } from '#lib/legacy-cleanup.ts';
 	import { fade, fly } from 'svelte/transition';
+	import {
+		installPrompt, loadState, saveState, withDecline, withInstalled,
+		shouldOfferInstall, isStandalone, runInstallPrompt, requestPersistentStorage,
+		storageWritable, type InstallPromptEvent,
+	} from '#lib/pwa-install.ts';
 
 	let docsLoadStarted = false;
 	let docsLoaded = false;
@@ -234,10 +239,7 @@
 	let genericToastShow = false;
 	let genericToastKey = 0;
 	let genericToastMsg = '';
-	// eslint-disable-next-line @typescript-eslint/no-explicit-any
-	let deferredInstallPrompt: any = null;
 	let pwaInstallVisible = false;
-	const PWA_DISMISS_KEY = 'ciphra_pwa_install_dismissed_at';
 
 	// CIPH-103 - after the user's first daily_log save, show a one-time
 	// tooltip explaining event lines. Triggered from /log/[date] by
@@ -285,6 +287,7 @@
 			syncToastKey += 1;
 			syncToastShow = true;
 			setTimeout(() => { syncToastShow = false; }, 1800);
+			afterSave();
 		};
 		window.addEventListener('ciphra:synced', onSynced);
 
@@ -295,6 +298,9 @@
 			queuedToastKey += 1;
 			queuedToastShow = true;
 			setTimeout(() => { queuedToastShow = false; }, 2400);
+			// A queued write lives only in IndexedDB until it is sent - the
+			// moment persistent storage matters most.
+			void requestPersistentStorage();
 		};
 		window.addEventListener('ciphra:queued', onQueued);
 
@@ -349,27 +355,20 @@
 		};
 		document.addEventListener('visibilitychange', onVisible);
 
-		// CIPH-767e - PWA install prompt (Astrid / Samsung). Capture the
-		// beforeinstallprompt event so we can offer install from our own UI.
-		// Suppressed for 7 days after dismissal, forever after successful install.
-		// eslint-disable-next-line @typescript-eslint/no-explicit-any
-		const onBeforeInstall = (e: any) => {
+		// CIPH-767e - PWA install prompt (Astrid / Samsung), hardened after
+		// 1.6.1: the browser's event is only STASHED here. The banner is
+		// offered after a save (afterSave), never on page load - Chromium
+		// fires this event at moments ciphra does not choose. Rules live in
+		// lib/pwa-install.ts; Settings -> App offers install any time.
+		const onBeforeInstall = (e: Event) => {
 			e.preventDefault?.();
-			deferredInstallPrompt = e;
-			// Respect prior dismissal (7-day cool-off).
-			try {
-				const raw = localStorage.getItem(PWA_DISMISS_KEY);
-				const ts = raw ? parseInt(raw, 10) : 0;
-				const sevenDays = 7 * 24 * 60 * 60 * 1000;
-				if (ts && Date.now() - ts < sevenDays) return;
-			} catch {}
-			pwaInstallVisible = true;
+			installPrompt.set(e as unknown as InstallPromptEvent);
 		};
-		window.addEventListener('beforeinstallprompt', onBeforeInstall as EventListener);
+		window.addEventListener('beforeinstallprompt', onBeforeInstall);
 		const onAppInstalled = () => {
 			pwaInstallVisible = false;
-			deferredInstallPrompt = null;
-			try { localStorage.setItem(PWA_DISMISS_KEY, String(Date.now())); } catch {}
+			installPrompt.set(null);
+			saveState(withInstalled(loadState()));
 		};
 		window.addEventListener('appinstalled', onAppInstalled);
 
@@ -384,25 +383,42 @@
 			window.removeEventListener('ciphra:sync-blocked', onSyncBlocked);
 			window.removeEventListener('online', onOnline);
 			document.removeEventListener('visibilitychange', onVisible);
-			window.removeEventListener('beforeinstallprompt', onBeforeInstall as EventListener);
+			window.removeEventListener('beforeinstallprompt', onBeforeInstall);
 			window.removeEventListener('appinstalled', onAppInstalled);
 		};
 	});
 
+	// After a save round-trip: ask once for persistent storage, then
+	// maybe offer install. Delayed so the "synced" toast goes first.
+	let installOfferTimer: ReturnType<typeof setTimeout> | null = null;
+	function afterSave() {
+		void requestPersistentStorage();
+		if (installOfferTimer || pwaInstallVisible) return;
+		installOfferTimer = setTimeout(() => {
+			installOfferTimer = null;
+			pwaInstallVisible = shouldOfferInstall(loadState(), {
+				now: Date.now(),
+				hasPrompt: get(installPrompt) !== null,
+				standalone: isStandalone(),
+				busy: showQuickAdd,
+				storageWorks: storageWritable(),
+			});
+		}, 2500);
+	}
+
 	async function acceptPwaInstall() {
-		if (!deferredInstallPrompt) { pwaInstallVisible = false; return; }
-		try {
-			deferredInstallPrompt.prompt();
-			await deferredInstallPrompt.userChoice;
-		} catch {}
-		deferredInstallPrompt = null;
 		pwaInstallVisible = false;
+		const outcome = await runInstallPrompt(get(installPrompt));
+		// The event can be used once; Chromium fires a fresh one if needed.
+		installPrompt.set(null);
+		// A cancelled browser dialog is a "no" like "Later" - before this
+		// fix it was not recorded and the banner came back on next load.
+		if (outcome === 'accepted') saveState(withInstalled(loadState()));
+		else if (outcome === 'dismissed') saveState(withDecline(loadState(), Date.now()));
 	}
 	function dismissPwaInstall() {
 		pwaInstallVisible = false;
-		if (browser) {
-			try { localStorage.setItem(PWA_DISMISS_KEY, String(Date.now())); } catch {}
-		}
+		saveState(withDecline(loadState(), Date.now()));
 	}
 
 	$: bp = $resolvedBlueprint;
@@ -1554,9 +1570,9 @@
 		</div>
 	{/if}
 
-	<!-- CIPH-767e - PWA install banner (Astrid / Samsung). Shown only when
-		 beforeinstallprompt fires and the user hasn't dismissed in the last
-		 7 days. `appinstalled` also suppresses it permanently for this profile. -->
+	<!-- CIPH-767e - PWA install banner (Astrid / Samsung). Offered after a
+		 save when the browser has an install event, at most twice, 30 days
+		 apart; never once installed. Rules: lib/pwa-install.ts. -->
 	{#if pwaInstallVisible}
 		<div
 			class="fixed left-4 right-4 z-[70] rounded-xl p-3 flex items-center gap-3"
