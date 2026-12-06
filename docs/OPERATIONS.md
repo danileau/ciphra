@@ -273,7 +273,7 @@ personal memory). Summary:
    (`age --version`). A classical X25519 recipient lets anyone who copies a
    backup today open it once a quantum computer exists - the backups sit
    offsite for up to 90 days. `docs/SECURITY_MODEL.md` -> Post-quantum
-   readiness promises PQ backups since the 2026-12-06 rotation - never go
+   readiness promises PQ backups since ciphra 1.6.0 - never go
    back to a classical key. A restore machine also needs age >= 1.3.
    The public key is ~1960 chars: move it as a file (`age-keygen -y key >
    key.pub`, scp), never by pasting. `backup.sh` pins PATH to
