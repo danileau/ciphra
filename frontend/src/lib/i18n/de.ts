@@ -1035,7 +1035,7 @@ export default {
 	'landing.chips_prefix': 'Vorbereitete Vorlagen:',
 	'landing.chips_custom': 'oder eigene bauen',
 	'landing.hero_subtitle': 'Ein Tagebuch, {strong_start}das mit deinem Passwort verschlüsselt wird{strong_end} - direkt im Browser. Für jede Erkrankung.',
-	'landing.hero_detail': 'Gebaut von jemandem, der seit 7 Jahren Werkzeuge für chronisch Kranke entwickelt. Nicht als Produkt - als Antwort auf ein echtes Problem.',
+	'landing.hero_detail': "Für Betroffene und Angehörige: Jeden Tag kurz festhalten - und den ganzen Monat auf einen Blick sehen.",
 	'landing.hero_cta': 'Kostenlos starten',
 	'landing.hero_verify_link': 'Wie wir das beweisen',
 	'landing.hero_scroll_cue': 'Zu den Erkrankungen scrollen',
