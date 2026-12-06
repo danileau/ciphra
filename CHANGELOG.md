@@ -13,6 +13,13 @@ app at **/docs → Changelog** and here on the public repo.
 
 <!-- Nothing yet. Pending entries live in changelog.d/ - see changelog.d/README.md. -->
 
+## [1.5.7] - 2026-12-06
+
+### Security
+- Updated DOMPurify, a library bundled with the PDF export, to 3.5.1.
+- Rebuilt the web server and page server images on current system packages,
+  with fixed OpenSSL (3.5.10) and BusyBox libraries.
+
 ## [1.5.6] - 2026-11-29
 
 ### Security
@@ -454,7 +461,8 @@ above.
   and the admin surface. (Established feature set - see
   [`docs/FEATURES.md`](docs/FEATURES.md).)
 
-[Unreleased]: https://github.com/danileau/ciphra/compare/v1.5.6...HEAD
+[Unreleased]: https://github.com/danileau/ciphra/compare/v1.5.7...HEAD
+[1.5.7]: https://github.com/danileau/ciphra/releases/tag/v1.5.7
 [1.5.6]: https://github.com/danileau/ciphra/releases/tag/v1.5.6
 [1.5.5]: https://github.com/danileau/ciphra/releases/tag/v1.5.5
 [1.5.4]: https://github.com/danileau/ciphra/releases/tag/v1.5.4
