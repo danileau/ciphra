@@ -27,6 +27,7 @@
 	import PasswordField from '#lib/components/PasswordField.svelte';
 	import { goto } from '$app/navigation';
 	import { onMount } from 'svelte';
+	import { installPrompt, runInstallPrompt, isStandalone, isIos, loadState, saveState, withInstalled, withDecline } from '#lib/pwa-install.ts';
 	import FamilySharing from '#lib/components/FamilySharing.svelte';
 	import LinkedAccounts from '#lib/components/LinkedAccounts.svelte';
 	import Tabs from '#lib/components/Tabs.svelte';
@@ -329,6 +330,22 @@
 	let deleteLoading = false;
 	$: deleteUsernameMatches = deleteUsernameTyped.trim() === ($auth.username || '').trim() && !!$auth.username;
 
+	// PWA hardening - Settings -> App.
+	let appStandalone = false;
+	let appIos = false;
+	async function installFromSettings() {
+		const outcome = await runInstallPrompt($installPrompt);
+		installPrompt.set(null);
+		if (outcome === 'accepted') saveState(withInstalled(loadState()));
+		// A deliberate visit here that ends in "cancel" still counts as a no
+		// for the banner, so it does not ask right after.
+		else if (outcome === 'dismissed') saveState(withDecline(loadState(), Date.now()));
+	}
+	onMount(() => {
+		appStandalone = isStandalone();
+		appIos = isIos(navigator.userAgent, navigator.platform, navigator.maxTouchPoints ?? 0);
+	});
+
 	onMount(() => {
 		if (!$isAuthenticated) goto('/login');
 		documents.load();
@@ -617,6 +634,30 @@
 		</button>
 		{#if cacheCleared}
 			<p class="text-sm mt-3" role="status" style="color: var(--success)">{$t('settings.local_data_cleared')}</p>
+		{/if}
+	</section>
+
+	<!-- PWA hardening - install is always reachable here, also on iPhone,
+		 which has no install event. The layout banner only nudges after a
+		 save; this row is for whoever wants the app. lib/pwa-install.ts -->
+	<section class="card p-5" aria-labelledby="settings-app-heading" data-testid="settings-app">
+		<h3 id="settings-app-heading" class="text-xs font-medium uppercase tracking-wider mb-3" style="color: var(--text-muted)">{$t('pwa.settings_title')}</h3>
+		{#if appStandalone}
+			<p class="text-sm" style="color: var(--text-secondary)">{$t('pwa.settings_installed')}</p>
+		{:else}
+			<p class="text-sm mb-3" style="color: var(--text-secondary)">{$t('pwa.settings_desc')}</p>
+			{#if $installPrompt}
+				<button
+					type="button"
+					on:click={installFromSettings}
+					class="btn-primary w-full py-2 rounded-xl text-sm font-medium min-h-[44px]"
+					data-testid="settings-app-install"
+				>{$t('pwa.install_cta')}</button>
+			{:else if appIos}
+				<p class="text-sm" style="color: var(--text-muted)">{$t('pwa.settings_ios')}</p>
+			{:else}
+				<p class="text-sm" style="color: var(--text-muted)">{$t('pwa.settings_other')}</p>
+			{/if}
 		{/if}
 	</section>
 
