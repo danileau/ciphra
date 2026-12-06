@@ -44,6 +44,10 @@ on:
         description: 'Build, scan and gate, but do not push the deploy tag'
         type: boolean
         default: false
+      force-build:
+        description: 'Rebuild, scan and gate even with nothing to patch (tests the build + signing path; the gate still refuses to deploy a rebuild that fixes nothing)'
+        type: boolean
+        default: false
 
 concurrency:
   group: auto-patch
@@ -128,7 +132,7 @@ jobs:
 
   build:
     needs: [live, decide]
-    if: needs.decide.outputs.need == 'true'
+    if: needs.decide.outputs.need == 'true' || inputs.force-build == true
     permissions:
       contents: read
       packages: write

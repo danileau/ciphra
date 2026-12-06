@@ -493,7 +493,10 @@ One-time repo settings lane 2 needs (operator): Settings → Actions → General
 - *Pause lane 1*: disable the **Auto-patch** workflow (Actions → Auto-patch →
   ⋯ → Disable). *Pause lane 2*: disable **Dependabot auto-merge**.
 - *Run lane 1 now*: `gh workflow run auto-patch.yml --ref main`, with
-  `-f dry-run=true` to build, scan and gate without tagging.
+  `-f dry-run=true` to build, scan and gate without tagging. With nothing to
+  patch the run stops after the live scan; add `-f force-build=true` to
+  exercise the build, signing and gate path anyway (the gate then refuses,
+  since the rebuild fixes nothing).
 - *Undo a patch*: the wizard's `r`, same commit. That redeploys the original
   `:<sha>` images and lifts a patch pause.
 - *After "auto-patch FAILED health check"*: prod is already rolled back. The
