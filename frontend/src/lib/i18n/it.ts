@@ -1071,7 +1071,7 @@ export default {
 	'landing.template_custom_desc': 'Configura tutto da zero',
 
 	'landing.security_title': 'Architettura a conoscenza zero',
-	'landing.security_subtitle': "Nemmeno noi come amministratori possiamo leggere le tue voci. Il server conserva un nome utente, un hash di autenticazione, blocchi cifrati con data e ora e un bit per voce che indica se la condividi. Il contenuto resta illeggibile per noi.",
+	'landing.security_subtitle': "Le tue voci vengono cifrate nel tuo browser prima di lasciarlo. Il server conserva un nome utente, un hash di autenticazione, blocchi cifrati con data e ora e un bit per voce che indica se la condividi - il contenuto resta cifrato.",
 	'landing.security_hierarchy_title': 'Gerarchia delle chiavi',
 	'landing.security_hierarchy_password': 'La tua password',
 	'landing.security_hierarchy_auth': 'auth_hash (il server archivia solo questo hash)',
@@ -1096,8 +1096,8 @@ export default {
 	'landing.feature_custom': 'Campi personalizzati',
 	'landing.feature_custom_desc': 'Sintomi, fattori scatenanti e parametri vitali definibili liberamente.',
 
-	'landing.cta_title': 'Non un tracker per il benessere. Uno strumento vero.',
-	'landing.cta_subtitle': 'ciphra è uno strumento serio per chi convive ogni giorno con una vera condizione. Creato da chi conosce il problema da 7 anni.',
+	'landing.cta_title': "Per ogni giorno con la tua condizione.",
+	'landing.cta_subtitle': "Sintomi, farmaci ed episodi in un unico posto - crittografati con la tua password e pronti per la prossima visita medica.",
 	'landing.cta_button': 'Inizia gratuitamente',
 
 	'landing.footer_tagline': 'encrypted by design',

@@ -1071,7 +1071,7 @@ export default {
 	'landing.template_custom_desc': 'Configurer entièrement selon vos besoins',
 
 	'landing.security_title': 'Architecture zéro connaissance',
-	'landing.security_subtitle': "Même nous, les administrateurs, ne pouvons pas lire vos entrées. Le serveur conserve un nom d'utilisateur, une empreinte d'authentification, des blocs chiffrés avec leur horodatage et un bit par entrée indiquant si vous la partagez. Leur contenu nous reste illisible.",
+	'landing.security_subtitle': "Vos entrées sont chiffrées dans votre navigateur avant de le quitter. Le serveur conserve un nom d'utilisateur, une empreinte d'authentification, des blocs chiffrés avec leur horodatage et un bit par entrée indiquant si vous la partagez - leur contenu reste chiffré.",
 	'landing.security_hierarchy_title': 'Hiérarchie des clés',
 	'landing.security_hierarchy_password': 'Votre mot de passe',
 	'landing.security_hierarchy_auth': 'auth_hash (le serveur ne stocke que ce hash)',
@@ -1096,8 +1096,8 @@ export default {
 	'landing.feature_custom': 'Champs personnalisés',
 	'landing.feature_custom_desc': 'Symptômes, déclencheurs et paramètres vitaux à définir librement.',
 
-	'landing.cta_title': 'Pas un tracker bien-être. Un vrai outil.',
-	'landing.cta_subtitle': 'ciphra est un outil sérieux pour les personnes qui vivent chaque jour avec une vraie maladie. Conçu par quelqu\'un qui connaît le problème depuis 7 ans.',
+	'landing.cta_title': "Pour chaque jour avec votre maladie.",
+	'landing.cta_subtitle': "Symptômes, médicaments et épisodes au même endroit - chiffrés avec votre mot de passe et prêts pour votre prochain rendez-vous médical.",
 	'landing.cta_button': 'Commencer gratuitement',
 
 	'landing.footer_tagline': 'encrypted by design',

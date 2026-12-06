@@ -1071,7 +1071,7 @@ export default {
 	'landing.template_custom_desc': 'Configure everything from scratch',
 
 	'landing.security_title': 'Zero-knowledge architecture',
-	'landing.security_subtitle': "Not even we as admins can read your entries. The server holds a username, an auth-hash, encrypted blobs with their timestamps, and one bit per entry saying whether you share it. What is inside stays unreadable to us.",
+	'landing.security_subtitle': "Your entries are encrypted in your browser before they leave it. The server holds a username, an auth-hash, encrypted blobs with their timestamps, and one bit per entry saying whether you share it - what is inside stays encrypted.",
 	'landing.security_hierarchy_title': 'Key hierarchy',
 	'landing.security_hierarchy_password': 'Your password',
 	'landing.security_hierarchy_auth': 'auth_hash (server only stores this hash)',
@@ -1096,8 +1096,8 @@ export default {
 	'landing.feature_custom': 'Custom fields',
 	'landing.feature_custom_desc': 'Define your own symptoms, triggers, and vitals.',
 
-	'landing.cta_title': 'Not a wellness tracker. A real tool.',
-	'landing.cta_subtitle': 'ciphra is a serious tool for people who live with a real condition every day. Built by someone who has known the problem for 7 years.',
+	'landing.cta_title': "For every day with your condition.",
+	'landing.cta_subtitle': "Symptoms, medication and episodes in one place - encrypted with your password, ready for your next appointment.",
 	'landing.cta_button': 'Start for free',
 
 	'landing.footer_tagline': 'encrypted by design',
