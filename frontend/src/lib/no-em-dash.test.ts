@@ -8,7 +8,7 @@
  * The character is written as an escape here so this file passes its own check.
  */
 import { describe, it, expect } from 'vitest';
-import { readFileSync } from 'node:fs';
+import { readFileSync, existsSync } from 'node:fs';
 import { join } from 'node:path';
 import { execFileSync } from 'node:child_process';
 
@@ -31,7 +31,11 @@ const ALLOWED: Record<string, RegExp> = {
 function files(): string[] {
 	return execFileSync('git', ['ls-files', '-z'], { cwd: ROOT, encoding: 'utf8' })
 		.split('\0')
-		.filter((f) => f && TEXT.test(f) && !f.endsWith('package-lock.json') && !f.includes('/vendor/'));
+		.filter((f) => f && TEXT.test(f) && !f.endsWith('package-lock.json') && !f.includes('/vendor/'))
+		// `git ls-files` still lists a file deleted but not yet staged - which
+		// is exactly what `changelog.mjs release` leaves behind for the
+		// fragments it folds in. Gone from disk = nothing to check.
+		.filter((f) => existsSync(join(ROOT, f)));
 }
 
 describe('no em dash', () => {
