@@ -13,6 +13,23 @@ app at **/docs → Changelog** and here on the public repo.
 
 <!-- Nothing yet. Pending entries live in changelog.d/ - see changelog.d/README.md. -->
 
+## [1.6.1] - 2026-12-06
+
+### Changed
+- **Calmer wording on the start page.** The line under the title now says
+  who ciphra is for: people living with a condition and those who care for
+  them - note each day, see the whole month at a glance. The closing section
+  is about every day with your condition, from symptoms and medication to
+  your next appointment. The security section starts with what happens to
+  your entries: they are encrypted in your browser before they leave it.
+
+### Security
+- **Server backups are now post-quantum encrypted.** The nightly backup of
+  the server database is encrypted to a hybrid post-quantum key (ML-KEM-768
+  with X25519). Older backups were re-encrypted to it; the last classical
+  copies on the secondary storage expire within 30 days. The start page and
+  the security model now say so instead of announcing it as planned.
+
 ## [1.6.0] - 2026-12-06
 
 ### Added
@@ -477,7 +494,8 @@ above.
   and the admin surface. (Established feature set - see
   [`docs/FEATURES.md`](docs/FEATURES.md).)
 
-[Unreleased]: https://github.com/danileau/ciphra/compare/v1.6.0...HEAD
+[Unreleased]: https://github.com/danileau/ciphra/compare/v1.6.1...HEAD
+[1.6.1]: https://github.com/danileau/ciphra/releases/tag/v1.6.1
 [1.6.0]: https://github.com/danileau/ciphra/releases/tag/v1.6.0
 [1.5.7]: https://github.com/danileau/ciphra/releases/tag/v1.5.7
 [1.5.6]: https://github.com/danileau/ciphra/releases/tag/v1.5.6
