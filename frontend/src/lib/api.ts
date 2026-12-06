@@ -65,6 +65,34 @@ async function request(
 	return { ok: res.ok, status: res.status, data: body };
 }
 
+/**
+ * Revoke a session token on the server (security review SEC-12). Called by
+ * auth.logout() with the token it is about to forget.
+ *
+ * Deliberately NOT `request()`: logout also runs when the session is already
+ * dead (a 401 dispatched `ciphra:unauthorized`), and a 401 here going through
+ * request() would dispatch that event again. Best effort by design - offline
+ * or failing, the browser still forgets the token and the token still
+ * expires on its own. `keepalive` lets it finish while the page navigates.
+ */
+export async function revokeSession(token: string): Promise<boolean> {
+	const ctrl = typeof AbortController !== 'undefined' ? new AbortController() : null;
+	const timer = ctrl ? setTimeout(() => ctrl.abort(), 3000) : null;
+	try {
+		const res = await fetch(`${API_BASE}/logout`, {
+			method: 'POST',
+			headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
+			keepalive: true,
+			signal: ctrl?.signal,
+		});
+		return res.ok;
+	} catch {
+		return false;
+	} finally {
+		if (timer) clearTimeout(timer);
+	}
+}
+
 const NOT_JSON = Symbol('not-json');
 
 async function readJson(res: Response): Promise<Record<string, unknown> | typeof NOT_JSON> {
