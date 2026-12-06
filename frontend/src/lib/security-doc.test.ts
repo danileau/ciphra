@@ -125,7 +125,7 @@ describe('CIPH-pi20-LB-8 browser-storage section claims', () => {
 		expect(SECURITY).toMatch(/ciphra_auth/);
 		expect(SECURITY).toMatch(/ciphra_master_key/);
 		expect(SECURITY).toMatch(/ciphra_cache/);
-		expect(SECURITY).toMatch(/decrypted_documents/);
+		expect(SECURITY).toMatch(/encrypted_documents/);
 	});
 });
 
