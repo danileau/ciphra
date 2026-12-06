@@ -273,7 +273,12 @@ personal memory). Summary:
    (`age --version`). A classical X25519 recipient lets anyone who copies a
    backup today open it once a quantum computer exists - the backups sit
    offsite for up to 90 days. `docs/SECURITY_MODEL.md` -> Post-quantum
-   readiness promises this from the 2027-01 rotation on.
+   readiness promises PQ backups since ciphra 1.6.0 - never go
+   back to a classical key. A restore machine also needs age >= 1.3.
+   The public key is ~1960 chars: move it as a file (`age-keygen -y key >
+   key.pub`, scp), never by pasting. `backup.sh` pins PATH to
+   /usr/local/bin first and preflights the key, because cron would
+   otherwise pick Ubuntu's age 1.1.1, which cannot encrypt to `age1pq1`.
 2. Tighten perms (`chmod 600`)
 3. Extract pubkey: `grep "public key" newfile` (NEVER `cat`/`head` the whole file)
 4. Paper-stash new private on NEW cards, destroy OLD paper, update rotation log
