@@ -7,8 +7,7 @@ directory is built, tested, type-checked, bundled or shipped.**
   `src/**/*.test.ts`, `tsconfig.json` `include: ["src", ...]`), and the `/docs`
   in-app viewer ships only the explicit allowlist in
   `frontend/src/lib/docs-manifest.ts`.
-- `api/` runs `pytest tests/` and the image imports only `server.py` (+
-  `seed_guardrail.py`); `legacy/api/` is outside the `api/` build context.
+- Only docs moved; no code is in `legacy/`.
 - No workflow, Dockerfile, compose file or nginx config references `legacy/`.
 
 Files keep their original repository path under `legacy/` (for example
@@ -26,7 +25,6 @@ run after the move.
 
 | Item | Score | Evidence |
 |---|---|---|
-| `api/e2e_encryption.py` | 95 | Server-side Argon2/AES-GCM module "ported from epi-2 PoC", predating the zero-knowledge refactor (the server never sees keys or plaintext now). No `import`/`importlib` of it anywhere in `api/` (server.py, tests, entrypoint.sh, seed_guardrail.py); no workflow, Dockerfile or doc references it except the PI v21 repair notes, which already record that `server.py` does not import it. pytest: 293 passed / 5 skipped after the move. |
 | `docs/archive/ADMIN_AUDIT.md` | 95 | Self-marked ARCHIVED 2026-08-22; point-in-time audit of `/admin`, superseded. No references outside `docs/archive/`. |
 | `docs/archive/FRONTEND_SECURITY_NOTES.md` | 95 | Self-marked ARCHIVED 2026-08-22; premise (Svelte 4 CVEs) resolved. No references outside `docs/archive/`. |
 | `docs/archive/REPAIR_NOTES_pi21.md` | 95 | Self-marked historical record of a one-off PI v21 test repair. No references outside `docs/archive/`. |
@@ -47,6 +45,7 @@ are. Listed so the next cleanup does not redo the analysis.
 | `frontend/src/routes/stream/+page.svelte` | 40 | Redirect stub (`/stream` -> `/journal`). Unlinked in-app, but keeps old bookmarks and installed-PWA history working. |
 | `frontend/src/routes/protocol/+page.svelte` | 40 | Redirect stub (`/protocol?view=&date=` -> `/reports` or `/log/...`). Same reason. |
 | `frontend/src/routes/conditions/+page.ts` | 30 | 308 redirect to `/#conditions` for external backlinks; also live parent of `/conditions/[id]`. |
+| `api/e2e_encryption.py` | 10 | Moved here at first (scored 95) and moved back: the running API never imports it, but the gitignored demo-seed scripts (`api/seed_common.py`, `seed_marco.py`, see `docs/DEVELOPING.md` -> demo accounts) encrypt demo data through it in the browser's wire format. A search of tracked files cannot see those importers. Its packages (`argon2-cffi`, `cryptography`) belong in the dev image only. |
 | `frontend/src/lib/contrast.ts`, `spacingTokens.ts`, `typographyTokens.ts` | 10 | Imported only by tests, but they ARE test infrastructure (WCAG contrast + token-discipline guards). |
 | `frontend/src/env.ts` | 5 | Unimported by design: SvelteKit 3 env-var declaration file (`$app/env/public`). |
 | knip "unused files" (51 Svelte components/routes) | 0 | False positives: knip ran without Svelte support. A hand-built import graph over `.svelte`/`.ts` found every component imported. |
