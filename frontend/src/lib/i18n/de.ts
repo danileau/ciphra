@@ -1093,7 +1093,7 @@ export default {
 	'landing.template_custom_desc': 'Komplett individuell konfigurieren',
 
 	'landing.security_title': 'Zero-Knowledge Architektur',
-	'landing.security_subtitle': "Nicht einmal wir als Admins können deine Einträge lesen. Der Server hält einen Benutzernamen, einen Auth-Hash, verschlüsselte Blobs mit Zeitstempel und ein Bit pro Eintrag, ob du ihn teilst. Was darin steht, bleibt für uns unlesbar.",
+	'landing.security_subtitle': "Deine Einträge werden in deinem Browser verschlüsselt, bevor sie ihn verlassen. Der Server hält einen Benutzernamen, einen Auth-Hash, verschlüsselte Blobs mit Zeitstempel und ein Bit pro Eintrag, ob du ihn teilst - der Inhalt bleibt verschlüsselt.",
 	'landing.security_hierarchy_title': 'Schlüssel-Hierarchie',
 	'landing.security_hierarchy_password': 'Dein Passwort',
 	'landing.security_hierarchy_auth': 'auth_hash (Server speichert nur diesen Hash)',
@@ -1118,8 +1118,8 @@ export default {
 	'landing.feature_custom': 'Eigene Felder',
 	'landing.feature_custom_desc': 'Symptome, Trigger, Vitalwerte individuell definierbar.',
 
-	'landing.cta_title': 'Kein Wellness-Tracker. Ein echtes Werkzeug.',
-	'landing.cta_subtitle': 'ciphra ist ein ernsthaftes Werkzeug für Menschen, die täglich mit einer echten Erkrankung leben. Gebaut von jemandem, der das Problem seit 7 Jahren kennt.',
+	'landing.cta_title': "Für jeden Tag mit deiner Erkrankung.",
+	'landing.cta_subtitle': "Symptome, Medikamente und Episoden an einem Ort - mit deinem Passwort verschlüsselt und bereit fürs nächste Arztgespräch.",
 	'landing.cta_button': 'Kostenlos starten',
 
 	'landing.footer_tagline': 'encrypted by design',
