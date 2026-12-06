@@ -10,7 +10,8 @@
 #   - SAME COMMIT. It rebuilds the commit of the newest `deploy-*` tag, never
 #     main. New code still ships only through the wizard.
 #   - OS PACKAGES ONLY. npm comes from the lockfile; the api's Python set is
-#     pinned to the live image (api/constraints.txt, release-images.yml).
+#     pinned to the live image (release-images.yml swaps requirements.txt
+#     for the live image's exact versions).
 #   - FIXES, NEVER TRADES. scripts/patch-gate.mjs deploys only when the
 #     rebuild clears at least one live finding and introduces none.
 #   - SIGNED LIKE A RELEASE. The build runs through release-images.yml, so

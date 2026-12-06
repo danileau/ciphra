@@ -45,10 +45,8 @@ WORKDIR /app
 # CVEs (malicious tar/wheel during install) aren't reachable in the running
 # container - but upgrading clears the scan and shrinks the supply-chain surface.
 RUN pip install --no-cache-dir --upgrade pip setuptools wheel
-# constraints.txt is empty in the repo; an auto-patch rebuild fills it with the
-# live image's exact versions so only OS packages change (see the file).
-COPY requirements.txt constraints.txt ./
-RUN pip install --no-cache-dir -r requirements.txt -c constraints.txt
+COPY requirements.txt .
+RUN pip install --no-cache-dir -r requirements.txt
 
 
 # ─── dev: pytest + dev tooling for `docker compose run api pytest`. ───

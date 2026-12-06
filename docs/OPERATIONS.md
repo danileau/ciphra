@@ -449,8 +449,9 @@ libraries that a plain rebuild fixed.
    or a PR.
 3. Rebuild **the live commit** through `release-images.yml` (so the images
    carry the release signature the VPS demands), tagged `<sha7>-p<UTC stamp>`.
-   The api's Python set is pinned to the live image (`api/constraints.txt`,
-   `scripts/live-pydeps.py`), and npm installs from the lockfile, so the
+   The api's Python set is pinned to the live image (the build replaces
+   `api/requirements.txt` with its exact versions), and npm installs from the
+   lockfile, so the
    rebuild changes OS packages and nothing else. `:<sha>`, `:X.Y.Z` and
    `:latest` are never moved.
 4. Scan the rebuilt images. `scripts/patch-gate.mjs` allows the deploy only

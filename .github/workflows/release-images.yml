@@ -104,9 +104,6 @@ jobs:
         uses: docker/metadata-action@v6
         with:
           images: ghcr.io/${{ github.repository_owner }}/ciphra-frontend
-          # Patch mode: `git` context so the revision label names the commit
-          # actually built (the live one), not main's HEAD.
-          context: ${{ inputs.tag != '' && 'git' || 'workflow' }}
           tags: |
             type=sha,prefix=,enable=${{ inputs.tag == '' }}
             type=raw,value=${{ needs.version.outputs.version }},enable=${{ inputs.tag == '' }}
@@ -146,26 +143,34 @@ jobs:
           registry: ghcr.io
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
-      # Patch mode only: keep the exact Python set prod runs (api/constraints.txt
-      # is empty in the repo). Fails the build if the live image can't be read -
-      # an unpinned rebuild would silently ship new Python code overnight.
+      # Patch mode only: keep the exact Python set prod runs. Fails the build if
+      # the live image can't be read - an unpinned rebuild would silently ship
+      # new Python code overnight. Everything here is inline on purpose: the
+      # checkout above is the LIVE commit, which may predate any helper script,
+      # and its Dockerfile only knows `pip install -r requirements.txt`, so the
+      # pins replace requirements.txt (the live set is already the full closure).
+      # The prod image has no pip, so importlib.metadata stands in for freeze.
       - name: Pin Python packages to the live image
         if: inputs.pin-python-from != ''
         run: |
           live="ghcr.io/${{ github.repository_owner }}/ciphra-api:${{ inputs.pin-python-from }}"
           docker pull -q "$live"
-          docker run --rm -i --entrypoint python "$live" - < scripts/live-pydeps.py > /tmp/live-pydeps.txt
+          docker run --rm -i --entrypoint python "$live" - > /tmp/live-pydeps.txt <<'EOF'
+          import importlib.metadata as md
+          names = {d.metadata["Name"]: d.version for d in md.distributions() if d.metadata["Name"]}
+          for n in sorted(names, key=str.lower):
+              if n.lower() not in ("pip", "setuptools", "wheel"):
+                  print(f"{n}=={names[n]}")
+          EOF
           [ -s /tmp/live-pydeps.txt ] || { echo "::error::no packages read from $live"; exit 1; }
-          cat /tmp/live-pydeps.txt >> api/constraints.txt
-          echo "Pinned $(wc -l < /tmp/live-pydeps.txt) packages from $live"
+          cp /tmp/live-pydeps.txt api/requirements.txt
+          echo "Pinned $(wc -l < /tmp/live-pydeps.txt) packages from $live:"
+          cat api/requirements.txt
       - name: Resolve tags
         id: meta
         uses: docker/metadata-action@v6
         with:
           images: ghcr.io/${{ github.repository_owner }}/ciphra-api
-          # Patch mode: `git` context so the revision label names the commit
-          # actually built (the live one), not main's HEAD.
-          context: ${{ inputs.tag != '' && 'git' || 'workflow' }}
           tags: |
             type=sha,prefix=,enable=${{ inputs.tag == '' }}
             type=raw,value=${{ needs.version.outputs.version }},enable=${{ inputs.tag == '' }}
@@ -207,9 +212,6 @@ jobs:
         uses: docker/metadata-action@v6
         with:
           images: ghcr.io/${{ github.repository_owner }}/ciphra-nginx
-          # Patch mode: `git` context so the revision label names the commit
-          # actually built (the live one), not main's HEAD.
-          context: ${{ inputs.tag != '' && 'git' || 'workflow' }}
           tags: |
             type=sha,prefix=,enable=${{ inputs.tag == '' }}
             type=raw,value=${{ needs.version.outputs.version }},enable=${{ inputs.tag == '' }}
