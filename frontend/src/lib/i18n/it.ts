@@ -1013,7 +1013,7 @@ export default {
 	'landing.chips_prefix': 'Modelli pronti:',
 	'landing.chips_custom': 'o creane uno tuo',
 	'landing.hero_subtitle': 'Un diario {strong_start}crittografato con la tua password{strong_end} - direttamente nel browser. Per qualsiasi condizione.',
-	'landing.hero_detail': 'Creato da chi sviluppa strumenti per persone con malattie croniche da 7 anni. Non come prodotto - come risposta a un problema reale.',
+	'landing.hero_detail': "Per chi convive con una condizione e per chi se ne prende cura: annota brevemente ogni giorno - e vedi tutto il mese a colpo d'occhio.",
 	'landing.hero_cta': 'Inizia gratuitamente',
 	'landing.hero_verify_link': 'Come lo dimostriamo',
 	'landing.hero_scroll_cue': 'Vedi le condizioni',

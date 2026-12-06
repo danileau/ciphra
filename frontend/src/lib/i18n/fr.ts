@@ -1013,7 +1013,7 @@ export default {
 	'landing.chips_prefix': 'Modèles prêts à l\'emploi :',
 	'landing.chips_custom': 'ou créez le vôtre',
 	'landing.hero_subtitle': 'Un journal {strong_start}chiffré avec votre mot de passe{strong_end} - directement dans votre navigateur. Pour toute affection.',
-	'landing.hero_detail': 'Conçu par quelqu\'un qui développe des outils pour les personnes atteintes de maladies chroniques depuis 7 ans. Pas comme un produit - comme une réponse à un vrai problème.',
+	'landing.hero_detail': "Pour les personnes concernées et leurs proches : notez chaque jour en quelques mots - et voyez tout le mois d'un coup d'œil.",
 	'landing.hero_cta': 'Commencer gratuitement',
 	'landing.hero_verify_link': 'Comment nous le prouvons',
 	'landing.hero_scroll_cue': 'Voir les affections',

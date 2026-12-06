@@ -1013,7 +1013,7 @@ export default {
 	'landing.chips_prefix': 'Built-in templates:',
 	'landing.chips_custom': 'or build your own',
 	'landing.hero_subtitle': 'A diary {strong_start}encrypted with your password{strong_end} - right in your browser. For every condition.',
-	'landing.hero_detail': 'Built by someone who has been developing tools for chronically ill people for 7 years. Not as a product - as an answer to a real problem.',
+	'landing.hero_detail': "For people living with a condition and those who care for them: note each day - and see the whole month at a glance.",
 	'landing.hero_cta': 'Start for free',
 	'landing.hero_verify_link': 'How we prove it',
 	'landing.hero_scroll_cue': 'Scroll to conditions',
