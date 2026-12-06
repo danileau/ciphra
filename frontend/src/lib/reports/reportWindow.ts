@@ -22,11 +22,11 @@
  *
  * THE RULE WAS ALREADY WRITTEN DOWN
  *
- *   docs/archive/PDF_DESIGN_SPEC.md §15 - "The date range must appear on
+ *   legacy/docs/archive/PDF_DESIGN_SPEC.md §15 - "The date range must appear on
  *     page 1." (§9 source and date range visible; §16 the footer carries
  *     the range or enough continuation context)
- *   docs/archive/PDF_TEMPLATE.md §6 - page 1 carries the "report window"
- *   docs/archive/CLINICAL_HANDOFF.md:73 - "Export period: {range}"
+ *   legacy/docs/archive/PDF_TEMPLATE.md §6 - page 1 carries the "report window"
+ *   legacy/docs/archive/CLINICAL_HANDOFF.md:73 - "Export period: {range}"
  *
  * And a stated-period-vs-actual-content mismatch is the documented reason
  * the previous renderer was deleted (CLINICAL_HANDOFF.md:6-8: the export

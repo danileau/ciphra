@@ -20,7 +20,7 @@
  * in a doc about being verifiable is a bad look. The text stays, so the
  * reader still learns the document exists and can find it in the source.
  *
- * Links to deeper repo paths (source files, docs/archive) are left
+ * Links to deeper repo paths (source files, legacy/) are left
  * untouched - they were always repo references, never app routes.
  */
 export function rewriteDocLinks(html: string, known: Set<string>): string {
