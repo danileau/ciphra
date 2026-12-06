@@ -37,6 +37,26 @@ on:
   # a rebuild button: same main, fresh apt/apk upgrade. It publishes; it
   # does not deploy (the operator still pulls - see OPERATIONS.md).
   workflow_dispatch:
+  # Auto-patch mode (lane 1, auto-patch.yml): rebuild the LIVE commit, not
+  # main, under one immutable tag `<sha7>-p<stamp>`, with the api's Python set
+  # pinned to the live image. It never moves `<sha>`, `X.Y.Z` or `latest`.
+  # It has to run THROUGH this file: a reusable workflow signs with its own
+  # identity (release-images.yml@refs/heads/main), which is the only identity
+  # the VPS accepts (golive/deploy/ciphra-verify).
+  workflow_call:
+    inputs:
+      ref:
+        description: 'Full commit SHA to build (the live commit)'
+        type: string
+        required: true
+      tag:
+        description: 'The one image tag to push, <sha7>-p<UTC stamp>'
+        type: string
+        required: true
+      pin-python-from:
+        description: 'Image tag of the live api image whose Python versions the rebuild must keep'
+        type: string
+        required: true
 
 permissions:
   contents: read
@@ -54,6 +74,8 @@ jobs:
       version: ${{ steps.v.outputs.version }}
     steps:
       - uses: actions/checkout@v7
+        with:
+          ref: ${{ inputs.ref || github.sha }}
       - name: Guard + resolve version
         id: v
         run: |
@@ -65,6 +87,8 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
+        with:
+          ref: ${{ inputs.ref || github.sha }}
       - uses: docker/setup-buildx-action@v4
       - uses: docker/login-action@v4
         with:
@@ -80,10 +104,14 @@ jobs:
         uses: docker/metadata-action@v6
         with:
           images: ghcr.io/${{ github.repository_owner }}/ciphra-frontend
+          # Patch mode: `git` context so the revision label names the commit
+          # actually built (the live one), not main's HEAD.
+          context: ${{ inputs.tag != '' && 'git' || 'workflow' }}
           tags: |
-            type=sha,prefix=
-            type=raw,value=${{ needs.version.outputs.version }}
-            type=raw,value=latest
+            type=sha,prefix=,enable=${{ inputs.tag == '' }}
+            type=raw,value=${{ needs.version.outputs.version }},enable=${{ inputs.tag == '' }}
+            type=raw,value=latest,enable=${{ inputs.tag == '' }}
+            type=raw,value=${{ inputs.tag }},enable=${{ inputs.tag != '' }}
       - uses: docker/build-push-action@v7
         id: build
         with:
@@ -110,21 +138,39 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
+        with:
+          ref: ${{ inputs.ref || github.sha }}
       - uses: docker/setup-buildx-action@v4
       - uses: docker/login-action@v4
         with:
           registry: ghcr.io
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
+      # Patch mode only: keep the exact Python set prod runs (api/constraints.txt
+      # is empty in the repo). Fails the build if the live image can't be read -
+      # an unpinned rebuild would silently ship new Python code overnight.
+      - name: Pin Python packages to the live image
+        if: inputs.pin-python-from != ''
+        run: |
+          live="ghcr.io/${{ github.repository_owner }}/ciphra-api:${{ inputs.pin-python-from }}"
+          docker pull -q "$live"
+          docker run --rm -i --entrypoint python "$live" - < scripts/live-pydeps.py > /tmp/live-pydeps.txt
+          [ -s /tmp/live-pydeps.txt ] || { echo "::error::no packages read from $live"; exit 1; }
+          cat /tmp/live-pydeps.txt >> api/constraints.txt
+          echo "Pinned $(wc -l < /tmp/live-pydeps.txt) packages from $live"
       - name: Resolve tags
         id: meta
         uses: docker/metadata-action@v6
         with:
           images: ghcr.io/${{ github.repository_owner }}/ciphra-api
+          # Patch mode: `git` context so the revision label names the commit
+          # actually built (the live one), not main's HEAD.
+          context: ${{ inputs.tag != '' && 'git' || 'workflow' }}
           tags: |
-            type=sha,prefix=
-            type=raw,value=${{ needs.version.outputs.version }}
-            type=raw,value=latest
+            type=sha,prefix=,enable=${{ inputs.tag == '' }}
+            type=raw,value=${{ needs.version.outputs.version }},enable=${{ inputs.tag == '' }}
+            type=raw,value=latest,enable=${{ inputs.tag == '' }}
+            type=raw,value=${{ inputs.tag }},enable=${{ inputs.tag != '' }}
       - uses: docker/build-push-action@v7
         id: build
         with:
@@ -148,6 +194,8 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
+        with:
+          ref: ${{ inputs.ref || github.sha }}
       - uses: docker/setup-buildx-action@v4
       - uses: docker/login-action@v4
         with:
@@ -159,10 +207,14 @@ jobs:
         uses: docker/metadata-action@v6
         with:
           images: ghcr.io/${{ github.repository_owner }}/ciphra-nginx
+          # Patch mode: `git` context so the revision label names the commit
+          # actually built (the live one), not main's HEAD.
+          context: ${{ inputs.tag != '' && 'git' || 'workflow' }}
           tags: |
-            type=sha,prefix=
-            type=raw,value=${{ needs.version.outputs.version }}
-            type=raw,value=latest
+            type=sha,prefix=,enable=${{ inputs.tag == '' }}
+            type=raw,value=${{ needs.version.outputs.version }},enable=${{ inputs.tag == '' }}
+            type=raw,value=latest,enable=${{ inputs.tag == '' }}
+            type=raw,value=${{ inputs.tag }},enable=${{ inputs.tag != '' }}
       - uses: docker/build-push-action@v7
         id: build
         with:

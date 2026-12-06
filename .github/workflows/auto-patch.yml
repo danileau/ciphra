@@ -1,0 +1,283 @@
+# Auto-patch, lane 1 (2026-12-05) - rebuilds the images prod RUNS when a
+# rebuild alone fixes a HIGH/CRITICAL CVE, and deploys the result without a
+# human step. Lane 2 (dependency bumps) is dependabot-auto-merge.yml.
+#
+# Why: from 2026-11-19 to 12-05 every red scan but two was an OS library
+# (krb5, zstd, libxml2, openssl x2, busybox) fixed by a plain rebuild, and
+# each one cost the operator a PR, a release, a tag, the wizard and a scan.
+#
+# What it may change - and what it may not:
+#   - SAME COMMIT. It rebuilds the commit of the newest `deploy-*` tag, never
+#     main. New code still ships only through the wizard.
+#   - OS PACKAGES ONLY. npm comes from the lockfile; the api's Python set is
+#     pinned to the live image (api/constraints.txt, release-images.yml).
+#   - FIXES, NEVER TRADES. scripts/patch-gate.mjs deploys only when the
+#     rebuild clears at least one live finding and introduces none.
+#   - SIGNED LIKE A RELEASE. The build runs through release-images.yml, so
+#     the images carry the one identity the VPS accepts; this workflow
+#     verifies that before it tags, so a mismatch fails here, not on prod.
+#
+# Deploy = an annotated tag `deploy-<sha7>-p<UTC stamp>`, pushed with this
+# workflow's token. The VPS (golive/deploy/ciphra-autodeploy) deploys it like
+# any tag - pull, cosign verify, restart, health check, auto-rollback, ntfy -
+# and additionally REFUSES a patch tag whose commit is not the one already
+# live, and stops patching a commit after a patch of it failed health.
+#
+# ARMING: the tag is pushed only when the repo variable AUTO_PATCH_ENABLED is
+# 'true' (Settings -> Secrets and variables -> Actions -> Variables). Set it
+# once the VPS runs the ciphra-autodeploy that knows patch tags; until then
+# every run is a dry run and says so.
+#
+# Rollback of a patch: the wizard's `r` on the same commit (deploys the
+# unpatched `:<sha>` images). Pause the lane: disable this workflow.
+name: Auto-patch
+
+on:
+  schedule:
+    # 02:40 UTC: after Alpine/Debian publish overnight, well before the
+    # 04:20 security scan, so the scan reports on the patched images.
+    - cron: '40 2 * * *'
+  workflow_dispatch:
+    inputs:
+      dry-run:
+        description: 'Build, scan and gate, but do not push the deploy tag'
+        type: boolean
+        default: false
+
+concurrency:
+  group: auto-patch
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  live:
+    runs-on: ubuntu-latest
+    outputs:
+      tag: ${{ steps.t.outputs.tag }}
+      live: ${{ steps.t.outputs.live }}
+      sha: ${{ steps.t.outputs.sha }}
+      full: ${{ steps.t.outputs.full }}
+      new: ${{ steps.t.outputs.new }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      # Resolved exactly like the VPS and security-scan.yml do.
+      - id: t
+        run: |
+          tag="$(git for-each-ref --sort=-creatordate --count=1 --format='%(refname:strip=2)' 'refs/tags/deploy-*')"
+          [ -n "$tag" ] || { echo "::error::no deploy-* tag found - cannot tell what prod runs"; exit 1; }
+          live="${tag#deploy-}"          # image tag prod runs: <sha7> or <sha7>-p<stamp>
+          sha="${live%%-p*}"             # the commit
+          full="$(git rev-parse --verify "$sha^{commit}")"
+          new="${sha}-p$(date -u +%Y%m%d%H%M)"
+          echo "Live: $tag (commit $full) -> candidate $new"
+          { echo "tag=$tag"; echo "live=$live"; echo "sha=$sha"; echo "full=$full"; echo "new=$new"; } >> "$GITHUB_OUTPUT"
+
+  scan-live:
+    needs: live
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: read
+    strategy:
+      fail-fast: true
+      matrix:
+        image: [ciphra-frontend, ciphra-api, ciphra-nginx]
+    steps:
+      - uses: docker/login-action@v4
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - name: Trivy scan of the live image
+        uses: aquasecurity/trivy-action@v0.36.0
+        with:
+          scan-type: image
+          image-ref: ghcr.io/${{ github.repository_owner }}/${{ matrix.image }}:${{ needs.live.outputs.live }}
+          severity: HIGH,CRITICAL
+          exit-code: '0'
+          ignore-unfixed: true
+          version: v0.76.1   # pinned - keep in step with security-scan.yml / ci.yml
+          format: json
+          output: trivy-${{ matrix.image }}.json
+      - uses: actions/upload-artifact@v7
+        with:
+          name: live-${{ matrix.image }}
+          path: trivy-${{ matrix.image }}.json
+          if-no-files-found: error
+
+  decide:
+    needs: [live, scan-live]
+    runs-on: ubuntu-latest
+    outputs:
+      need: ${{ steps.g.outputs.need }}
+      os_summary: ${{ steps.g.outputs.os_summary }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v8
+        with:
+          pattern: live-*
+          merge-multiple: true
+          path: live
+      - id: g
+        run: node scripts/patch-gate.mjs need live
+
+  build:
+    needs: [live, decide]
+    if: needs.decide.outputs.need == 'true'
+    permissions:
+      contents: read
+      packages: write
+      id-token: write
+    uses: ./.github/workflows/release-images.yml
+    with:
+      ref: ${{ needs.live.outputs.full }}
+      tag: ${{ needs.live.outputs.new }}
+      pin-python-from: ${{ needs.live.outputs.live }}
+
+  scan-new:
+    needs: [live, build]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: read
+    strategy:
+      fail-fast: true
+      matrix:
+        image: [ciphra-frontend, ciphra-api, ciphra-nginx]
+    steps:
+      - uses: docker/login-action@v4
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - name: Trivy scan of the rebuilt image
+        uses: aquasecurity/trivy-action@v0.36.0
+        with:
+          scan-type: image
+          image-ref: ghcr.io/${{ github.repository_owner }}/${{ matrix.image }}:${{ needs.live.outputs.new }}
+          severity: HIGH,CRITICAL
+          exit-code: '0'
+          ignore-unfixed: true
+          version: v0.76.1   # pinned - keep in step with security-scan.yml / ci.yml
+          format: json
+          output: trivy-${{ matrix.image }}.json
+      - uses: actions/upload-artifact@v7
+        with:
+          name: new-${{ matrix.image }}
+          path: trivy-${{ matrix.image }}.json
+          if-no-files-found: error
+
+  gate:
+    needs: [live, decide, build, scan-new]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write   # push the deploy tag
+      packages: read
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - uses: actions/download-artifact@v8
+        with:
+          pattern: live-*
+          merge-multiple: true
+          path: live
+      - uses: actions/download-artifact@v8
+        with:
+          pattern: new-*
+          merge-multiple: true
+          path: new
+      - id: g
+        name: Gate - fixes something, introduces nothing
+        run: node scripts/patch-gate.mjs decide live new
+      - uses: docker/login-action@v4
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - uses: sigstore/cosign-installer@v3
+      # The exact check the VPS runs (golive/deploy/ciphra-verify). If the
+      # reusable-workflow signature ever stops matching, fail here instead of
+      # handing prod a tag it will refuse.
+      - name: Verify signatures with the VPS's identity
+        run: |
+          for i in frontend api nginx; do
+            cosign verify "ghcr.io/${{ github.repository_owner }}/ciphra-$i:${{ needs.live.outputs.new }}" \
+              --certificate-identity-regexp 'https://github.com/danileau/ciphra/.github/workflows/release-images.yml@refs/heads/main' \
+              --certificate-oidc-issuer https://token.actions.githubusercontent.com -o text >/dev/null
+            echo "ciphra-$i: signature OK"
+          done
+      - name: Push the deploy tag
+        id: push
+        if: steps.g.outputs.deploy == 'true' && inputs.dry-run != true && vars.AUTO_PATCH_ENABLED == 'true'
+        run: |
+          # The operator may have deployed while this ran. A patch tag pushed now
+          # would be the newest and roll prod back to the old commit; the VPS
+          # refuses that too, but don't hand it the chance.
+          git fetch -q --tags --force origin
+          now="$(git for-each-ref --sort=-creatordate --count=1 --format='%(refname:strip=2)' 'refs/tags/deploy-*')"
+          if [ "$now" != "${{ needs.live.outputs.tag }}" ]; then
+            echo "::warning::live deploy tag moved ($now, was ${{ needs.live.outputs.tag }}) - not tagging"
+            echo "pushed=false" >> "$GITHUB_OUTPUT"; exit 0
+          fi
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          t="deploy-${{ needs.live.outputs.new }}"
+          git tag -a "$t" "${{ needs.live.outputs.full }}" -m "auto-patch of ${{ needs.live.outputs.sha }}: ${{ steps.g.outputs.fixed_summary }}"
+          git push origin "$t"
+          echo "pushed=true" >> "$GITHUB_OUTPUT"
+          echo "Pushed $t - the VPS deploys it within ~3 min."
+      - name: Report
+        if: always()
+        env:
+          NTFY_TOPIC_URL: ${{ secrets.NTFY_TOPIC_URL }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+          PUSHED: ${{ steps.push.outputs.pushed }}
+          DEPLOY: ${{ steps.g.outputs.deploy }}
+          REASON: ${{ steps.g.outputs.reason }}
+          FIXED: ${{ steps.g.outputs.fixed_summary }}
+          LEFT: ${{ steps.g.outputs.remaining_summary }}
+          INTRODUCED: ${{ steps.g.outputs.introduced_summary }}
+          NEW: ${{ needs.live.outputs.new }}
+          OUTCOME: ${{ job.status }}
+          ARMED: ${{ vars.AUTO_PATCH_ENABLED }}
+        run: |
+          if [ "$PUSHED" = "true" ]; then
+            title="ciphra auto-patch: deploying $NEW"; prio=default
+            body="Fixes: $FIXED
+          Still open (needs a PR): $LEFT"
+          elif [ "$OUTCOME" != "success" ]; then
+            title="ciphra auto-patch FAILED at the gate"; prio=high
+            body="Gate, signature check or tag push failed. Prod is unchanged. $RUN_URL"
+          elif [ "$DEPLOY" = "true" ]; then
+            title="ciphra auto-patch: built $NEW, not tagged"; prio=default
+            body="Dry run, lane not armed (AUTO_PATCH_ENABLED=${ARMED:-unset}), or the live tag moved during the run. Fixes: $FIXED"
+          else
+            title="ciphra auto-patch: not deploying"; prio=high
+            body="$REASON. Introduced: $INTRODUCED. Still open: $LEFT"
+          fi
+          printf '%s\n%s\n' "$title" "$body"
+          { echo "### $title"; echo; echo "$body"; } >> "$GITHUB_STEP_SUMMARY"
+          [ -n "$NTFY_TOPIC_URL" ] || exit 0
+          curl -fsS -m 15 -H "Title: $title" -H "Priority: $prio" -H "Click: $RUN_URL" \
+            -d "$body" "$NTFY_TOPIC_URL" >/dev/null || echo "ntfy send failed (non-fatal)"
+
+  # A failure before the gate (scan, build, signing) skips the gate and its
+  # report. Silence must not mean "fine", so say it here.
+  failed:
+    needs: [live, scan-live, decide, build, scan-new, gate]
+    if: failure()
+    runs-on: ubuntu-latest
+    steps:
+      - env:
+          NTFY_TOPIC_URL: ${{ secrets.NTFY_TOPIC_URL }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          echo "Auto-patch failed - prod is unchanged. $RUN_URL"
+          [ -n "$NTFY_TOPIC_URL" ] || exit 0
+          curl -fsS -m 15 -H "Title: ciphra auto-patch FAILED" -H "Priority: high" -H "Click: $RUN_URL" \
+            -d "The night lane failed (scan, build or signing). Prod is unchanged." "$NTFY_TOPIC_URL" >/dev/null || true

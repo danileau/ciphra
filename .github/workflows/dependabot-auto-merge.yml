@@ -1,0 +1,59 @@
+# Dependabot auto-merge, lane 2 (2026-12-05). Lane 1 (OS packages of the
+# live images) is auto-patch.yml.
+#
+# A Dependabot PR whose BIGGEST bump is a semver PATCH is approved by this
+# workflow and set to auto-merge (squash). GitHub then merges it only when
+# the four required checks of `main-protection` pass (version-guard,
+# frontend, api, trivy) - this workflow never merges anything itself and
+# never bypasses the ruleset. Minor and major bumps are left alone for the
+# operator (dependabot.yml keeps patches and minors in separate groups so
+# one minor doesn't hold every patch back).
+#
+# What a merge does NOT do: deploy. The merged commit gets signed images like
+# any merge; it reaches prod with the next wizard deploy. Only lane 1
+# deploys on its own, and lane 1 never ships new code.
+#
+# Trust: it acts only when Dependabot opened the PR AND Dependabot triggered
+# this run. If a person pushes to a Dependabot branch the actor is that
+# person, this job skips, and `dismiss_stale_reviews_on_push` drops the
+# earlier approval - a human change gets a human review.
+#
+# Needs two repo settings (operator, once): Settings → Actions → General →
+# "Allow GitHub Actions to create and approve pull requests", and
+# Settings → General → "Allow auto-merge" (already on).
+name: Dependabot auto-merge
+
+on:
+  pull_request:
+    types: [opened, reopened, synchronize]
+
+permissions:
+  contents: read
+
+jobs:
+  patch:
+    if: github.event.pull_request.user.login == 'dependabot[bot]' && github.actor == 'dependabot[bot]'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write        # enable auto-merge
+      pull-requests: write   # approve
+    steps:
+      - id: meta
+        uses: dependabot/fetch-metadata@v3
+        with:
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+      - name: Approve and enable auto-merge (patch only)
+        if: steps.meta.outputs.update-type == 'version-update:semver-patch'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          PR: ${{ github.event.pull_request.html_url }}
+          DEPS: ${{ steps.meta.outputs.dependency-names }}
+        run: |
+          echo "Patch update ($DEPS) - approving; GitHub merges once the required checks pass."
+          gh pr review --approve "$PR" --body "Auto-approved: semver-patch update ($DEPS). Merges only after the required checks pass. See .github/workflows/dependabot-auto-merge.yml."
+          gh pr merge --auto --squash "$PR"
+      - name: Leave it for the operator
+        if: steps.meta.outputs.update-type != 'version-update:semver-patch'
+        env:
+          TYPE: ${{ steps.meta.outputs.update-type }}
+        run: echo "Not a patch (${TYPE:-unknown}) - left for a human review."
