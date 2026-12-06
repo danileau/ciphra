@@ -943,7 +943,7 @@ function drawPhaseDistribution(
 	const barW = pageW - 28;             // 182mm content width
 	const barH = 6;
 
-	// Title row - same vocabulary as drawDayCoverageStrip.
+	// Title row - same vocabulary as the former day-coverage strip.
 	const focusMonthName = new Date(year, month).toLocaleDateString(locale, {
 		month: 'long',
 		year: 'numeric',
@@ -1067,7 +1067,7 @@ function drawCycleStrip(
 			doc.setLineWidth(0.1);
 			doc.rect(x, stripY, cellW, cellH, 'S');
 		}
-		// Day number top-left - same vocabulary as drawDayCoverageStrip.
+		// Day number top-left - same vocabulary as the former day-coverage strip.
 		doc.setFont('helvetica', 'normal');
 		doc.setFontSize(TYPE.chartAxisMicro);
 		doc.setTextColor(...BRAND.textPrimary);
@@ -2988,7 +2988,7 @@ export function generateDoctorPdf(
 	// Day-coverage strip removed (2026-05-22 review): the 31-cell per-day
 	// overview was decorative - the 5-doctor clinician lens noted no doctor
 	// cited it as useful, and the monthly grid appendix already carries the
-	// per-day detail forensically. `drawDayCoverageStrip` is now dead code.
+	// per-day detail forensically. The strip and `drawDayCoverageStrip` were deleted.
 
 	// CIPH-pi21-Track-B-5 - scope-branched chart. Per PDF_REWRITE.md §5,
 	// 'month' scope renders a daily chart for the focus month; year/2years

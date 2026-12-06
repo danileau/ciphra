@@ -102,7 +102,7 @@ RUN PURELIB="$(python -c 'import sysconfig; print(sysconfig.get_paths()["purelib
  && STDLIB="$(python -c 'import sysconfig; print(sysconfig.get_paths()["stdlib"])')" \
  && rm -rf "$PURELIB"/pip "$PURELIB"/pip-*.dist-info "$STDLIB"/ensurepip \
  && rm -f /usr/local/bin/pip /usr/local/bin/pip3 /usr/local/bin/pip3.* \
- && python -c "import flask, flask_cors, flask_limiter, redis, psycopg2, argon2, cryptography, jwt, gunicorn"
+ && python -c "import flask, flask_cors, flask_limiter, redis, psycopg2, jwt, gunicorn"
 
 COPY . .
 
