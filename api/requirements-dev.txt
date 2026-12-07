@@ -14,4 +14,4 @@ pytest-mock>=3.17.0,<4.0
 # demo data in Python through api/e2e_encryption.py, mirroring the browser's
 # wire format. The running API never imports it, so these stay out of prod.
 argon2-cffi>=25.1.0
-cryptography>=51.0.0
+cryptography>=51.0.1
