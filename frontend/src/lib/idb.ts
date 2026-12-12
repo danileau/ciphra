@@ -1,24 +1,30 @@
 /**
- * ciphra - IndexedDB cache for decrypted documents.
+ * ciphra - IndexedDB cache of ENCRYPTED documents (security review SEC-03).
  *
- * Stores plaintext alongside an etag (the ciphertext, which changes on every
- * re-encrypt due to random GCM nonce). Subsequent loads reuse plaintext when
- * the etag matches, skipping crypto entirely.
+ * Holds each document's ciphertext exactly as the server sent it, never its
+ * plaintext. On load the ciphertexts are decrypted in memory (AES-GCM, a few
+ * ms for thousands of entries; Argon2 is not involved) for the instant render,
+ * and the server pass reuses those in-memory results when a document's
+ * ciphertext is unchanged.
  *
- * Tradeoff: plaintext at rest on the device. Acceptable because logout /
- * vault-switch wipes the cache, and any device-compromise scenario already
- * defeats the in-memory master key too.
+ * Until this change the store held decrypted JSON ("decrypted_documents"),
+ * which outlived a closed tab on disk until ciphra was next opened. The v4
+ * upgrade deletes that store, plaintext and all.
+ *
+ * Logout and vault-switch still wipe the whole database (clearAllPartitions).
  */
 
 const DB_NAME = 'ciphra_cache';
-const DB_VERSION = 3;
-const STORE_NAME = 'decrypted_documents';
-const LEGACY_STORE = 'documents';
+const DB_VERSION = 4;
+const STORE_NAME = 'encrypted_documents';
+/** Earlier stores; both held PLAINTEXT. Deleted on upgrade. */
+const LEGACY_STORES = ['documents', 'decrypted_documents'];
 
+/** One cached document. No plaintext field, by design. */
 export interface CachedDoc {
 	id: number;
 	user_id: string;
-	data: any;
+	/** The server's `encrypted_data`: the ciphertext, also used as an etag. */
 	etag: string;
 	created_at: string;
 }
@@ -29,8 +35,8 @@ function openDB(): Promise<IDBDatabase> {
 
 		req.onupgradeneeded = () => {
 			const db = req.result;
-			if (db.objectStoreNames.contains(LEGACY_STORE)) {
-				db.deleteObjectStore(LEGACY_STORE);
+			for (const legacy of LEGACY_STORES) {
+				if (db.objectStoreNames.contains(legacy)) db.deleteObjectStore(legacy);
 			}
 			// v3 - composite [user_id, id] key. Document ids are per-user server
 			// sequences, so a bare `id` key collided across vaults (a caregiver's
@@ -66,6 +72,11 @@ export async function getAllDocs(userId: string): Promise<CachedDoc[]> {
 	});
 }
 
+/** The exact on-disk shape. Exported for the test that pins it. */
+export function toRecord(doc: CachedDoc, userId: string): CachedDoc {
+	return { id: doc.id, user_id: userId, etag: doc.etag, created_at: doc.created_at };
+}
+
 /**
  * Replace all cached documents for a user with the given set.
  */
@@ -86,7 +97,9 @@ export async function putDocs(userId: string, docs: CachedDoc[]): Promise<void> 
 				cursor.continue();
 			} else {
 				for (const doc of docs) {
-					store.put({ ...doc, user_id: userId });
+					// Only these four fields, never a spread: an object with a
+					// plaintext `data` field must not reach the disk by accident.
+					store.put(toRecord(doc, userId));
 				}
 			}
 		};
@@ -121,8 +134,8 @@ export async function clearDocs(userId: string): Promise<void> {
 
 /**
  * Wipe the ENTIRE IndexedDB cache regardless of user/vault partition.
- * Called on logout so plaintext from linked-account vaults a caregiver
- * has visited doesn't survive the session. Closing all callers must
+ * Called on logout so cached ciphertext from linked-account vaults a
+ * caregiver has visited doesn't survive the session. Closing all callers must
  * happen first - IndexedDB blocks deletion while connections are open.
  *
  * Security review LB-3 (PI v13): the previous `clearDocs(currentCacheKey)`
@@ -137,7 +150,7 @@ export async function clearAllPartitions(): Promise<void> {
 		req.onerror = () => reject(req.error);
 		req.onblocked = () => {
 			// Connection still open somewhere - try to wipe the contents
-			// of the live store as a fallback so plaintext doesn't sit
+			// of the live store as a fallback so the cache doesn't sit
 			// at rest even if the file deletion is deferred.
 			openDB()
 				.then((db) => {
