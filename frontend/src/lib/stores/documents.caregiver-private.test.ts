@@ -35,7 +35,7 @@ const h = vi.hoisted(() => {
 		serverDocs: Raw[];
 		plaintext: Record<string, unknown>;
 		cached: Array<{ id: number; user_id: string; data: unknown; etag: string; created_at: string }>;
-		putDocsCalls: Array<{ key: string; docs: Array<{ data: { type?: string } }> }>;
+		putDocsCalls: Array<{ key: string; docs: Array<{ etag: string; data?: unknown }> }>;
 	} = { vault: 7, shareMask: 1, sendEverything: false, withheld: null, serverDocs: [], plaintext: {}, cached: [], putDocsCalls: [] };
 	return { state };
 });
@@ -69,7 +69,7 @@ vi.mock('#lib/crypto.ts', () => ({
 vi.mock('#lib/idb.ts', () => ({
 	getAllDocs: vi.fn(async () => h.state.cached),
 	putDocs: vi.fn(async (key: string, docs: unknown[]) => {
-		h.state.putDocsCalls.push({ key, docs: docs as Array<{ data: { type?: string } }> });
+		h.state.putDocsCalls.push({ key, docs: docs as Array<{ etag: string; data?: unknown }> });
 	}),
 	clearDocs: vi.fn(async () => {}),
 }));
@@ -119,6 +119,9 @@ function seedPatientVault() {
 	};
 }
 
+/** The plaintext type behind a ciphertext, per the fixture's mapping. */
+const typeOf = (ct: string) => (h.state.plaintext[ct] as { type?: string } | undefined)?.type;
+
 describe('linked-vault load withholds the patient private documents', () => {
 	beforeEach(() => {
 		h.state.vault = 7;
@@ -161,7 +164,10 @@ describe('linked-vault load withholds the patient private documents', () => {
 
 		const written = h.state.putDocsCalls.at(-1);
 		expect(written, 'the cache should have been rewritten').toBeTruthy();
-		const types = written!.docs.map((d) => d.data.type).sort();
+		// The cache holds ciphertext only (SEC-03), so identify what was
+		// written by the ciphertext it carries.
+		expect(written!.docs.every((d) => d.data === undefined)).toBe(true);
+		const types = written!.docs.map((d) => typeOf(d.etag)).sort();
 		expect(types).toEqual(['entry', 'event']);
 	});
 
@@ -233,9 +239,9 @@ describe('linked-vault load withholds the patient private documents', () => {
 		).toBe(false);
 
 		// And it leaves their device: putDocs replaces the partition, so the
-		// plaintext they had cached is overwritten rather than orphaned.
+		// diary ciphertext they had cached is overwritten rather than orphaned.
 		const written = h.state.putDocsCalls.at(-1);
-		expect(written!.docs.map((d) => d.data.type)).not.toContain('diary');
+		expect(written!.docs.map((d) => typeOf(d.etag))).not.toContain('diary');
 	});
 
 	it('leaves the owner own vault untouched', async () => {

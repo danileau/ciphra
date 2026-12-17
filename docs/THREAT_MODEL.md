@@ -153,9 +153,12 @@ trusts (rare but documented).
 ### F. Stolen / unlocked user device
 
 **Out of scope** per `SECURITY_MODEL.md`. Documented for completeness:
-IndexedDB plaintext cache + localStorage JWT are both readable from
-an unlocked browser profile (the master key sits in tab-scoped
-`sessionStorage` while the tab is open). Logout wipes all three. The Settings →
+the IndexedDB cache (ciphertext only since the security review of
+2026-12; it held plaintext through 1.7.0) and the localStorage JWT are
+readable from an unlocked browser profile. The cache is useless without
+the master key, which sits in tab-scoped `sessionStorage` only while the
+tab is open, so a closed tab leaves nothing decryptable on disk. Logout
+wipes all three. The Settings →
 "Clear local cache" affordance (CIPH-pi20-LB-2, shipped) lets users
 trigger the same wipe without logging out.
 

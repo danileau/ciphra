@@ -5,6 +5,23 @@ import { familyLinks, activeVault } from './familyLinks';
 import * as api from '#lib/api.ts';
 import { encryptDocument, decryptDocument } from '#lib/crypto.ts';
 import { getAllDocs, putDocs, type CachedDoc } from '#lib/idb.ts';
+
+/** A cached document after its ciphertext was decrypted - in memory only. */
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+type WarmDoc = CachedDoc & { data: any };
+
+/**
+ * Decrypt the device cache (ciphertext) for the instant render. AES-GCM
+ * only, no key derivation, so thousands of entries take milliseconds. An
+ * entry that fails (wrong vault key, corrupt record) is skipped; the server
+ * pass replaces the whole partition anyway.
+ */
+async function decryptCache(cached: CachedDoc[], masterKey: Uint8Array): Promise<WarmDoc[]> {
+	const results = await Promise.allSettled(
+		cached.map(async (c) => ({ ...c, data: await decryptDocument(c.etag, masterKey) }) as WarmDoc),
+	);
+	return results.flatMap((r) => (r.status === 'fulfilled' ? [r.value] : []));
+}
 import { shareClassOf, isVisibleUnderMask, SHARE_MASK_SHARED_ONLY } from '#lib/utils/shareClass.ts';
 import {
 	enqueue as outboxEnqueue,
@@ -206,7 +223,7 @@ function createDocStore() {
 	async function decryptDocs(
 		rawDocs: RawDoc[],
 		masterKey: Uint8Array,
-		cachedByEtag: Map<string, CachedDoc>,
+		cachedByEtag: Map<string, WarmDoc>,
 		cacheKey: string,
 		linked: boolean,
 		shareMask: number
@@ -252,10 +269,10 @@ function createDocStore() {
 				continue;
 			}
 			docs.push(doc);
+			// Ciphertext only - the device cache never holds plaintext (SEC-03).
 			freshCache.push({
 				id: doc.id,
 				user_id: cacheKey,
-				data: doc.data,
 				etag,
 				created_at: doc.serverCreatedAt,
 			});
@@ -648,11 +665,12 @@ function createDocStore() {
 			let cacheHits = 0;
 			let fresh = 0;
 			let cachedCount = 0;
-			const cachedByEtag = new Map<string, CachedDoc>();
+			// Decrypted in memory from the device cache; never written back.
+			const cachedByEtag = new Map<string, WarmDoc>();
 
 			if (browser) {
 				try {
-					const cached = await getAllDocs(cacheKey);
+					const cached = await decryptCache(await getAllDocs(cacheKey), masterKey);
 					cachedCount = cached.length;
 					if (cached.length > 0) {
 						for (const c of cached) cachedByEtag.set(`${c.id}|${c.etag}`, c);
