@@ -160,22 +160,22 @@ We chose this tradeoff explicitly. An "always re-login" alternative would be mor
 
 Code: `frontend/src/lib/stores/auth.ts` (`LS_KEY`, `SS_MASTER_KEY`, `loadFromStorage`).
 
-### 3. `IndexedDB` - `ciphra_cache` / `decrypted_documents`
+### 3. `IndexedDB` - `ciphra_cache` / `encrypted_documents`
 
-This is the part most users do not realise is there.
+**ciphra caches your documents on the device as ciphertext** - the same `encrypted_data` the server sent, never the decrypted JSON. On the next page load the cached ciphertexts are decrypted in memory with the master key (AES-GCM only, no Argon2: milliseconds for thousands of entries) so the calendar and journal still appear instantly, and the server pass reuses those in-memory results for every document whose ciphertext is unchanged. Nothing decrypted is written back.
 
-**ciphra caches decrypted document plaintext on the device** for warm-load performance. After your first decrypt of a document, the plaintext is written to IndexedDB alongside an etag (the original ciphertext). On the next page load we can read straight from cache and skip the Argon2 + AES-GCM step - that's how the calendar / journal feel instant on revisit. The tradeoff is that **plaintext exists at rest on your device between login and logout**, in addition to the ciphertext your browser already had to download.
+Through ciphra 1.7.0 this store held decrypted plaintext (`decrypted_documents`), which outlived a closed tab on disk until ciphra was next opened. The database upgrade (version 4) deletes that store, plaintext and all, the first time a newer ciphra opens it.
 
-Code: `frontend/src/lib/idb.ts:1-90`.
+Code: `frontend/src/lib/idb.ts` (`toRecord` pins the four stored fields: `id`, `user_id`, `etag` = ciphertext, `created_at`), `frontend/src/lib/stores/documents.ts` (`decryptCache`).
 
-**Wipe semantics** - what removes this plaintext, and when:
+**Wipe semantics** - what removes the cache, and when:
 
 - **Logout** (the "Abmelden" button): wipes IndexedDB completely via `indexedDB.deleteDatabase`, and as a fallback also clears the live store contents if a tab still has the database open. Logout is `async` and the wipe is awaited before the UI confirms. Code: `frontend/src/lib/stores/auth.ts` (`logout()`), `frontend/src/lib/idb.ts` (`clearAllPartitions`).
-- **Browser tab close**: does **not** wipe IndexedDB. The plaintext stays. Re-opening the tab requires re-login (because the master key in `sessionStorage` is gone), but a forensic examination of the browser profile in that interval would surface the cached plaintext.
-- **Browser-profile compromise on an unlocked device**: out of scope. An attacker with disk access to your unlocked browser profile can read IndexedDB. This is the same threat model as any browser-served E2E app and is one of the listed exclusions at the top of this document.
-- **Caregiver / family-sharing context**: PI v13 security review caught a related bug where switching between linked vaults left the prior vault's plaintext on disk. Fixed in PI v16 (`clearAllPartitions` deletes the entire database, not just the active partition).
+- **Browser tab close**: does **not** wipe IndexedDB. What stays is ciphertext, which needs the master key; the master key lives in `sessionStorage` and is gone with the tab. Re-opening requires a fresh login.
+- **Browser-profile compromise on an unlocked, logged-in device**: out of scope. Someone who can read both `sessionStorage` and IndexedDB of a live session can decrypt the cache, just as they could read the screen. This is the same threat model as any browser-served E2E app and is one of the listed exclusions at the top of this document.
+- **Caregiver / family-sharing context**: switching between linked vaults keeps each vault in its own partition, and logout deletes the entire database, not just the active partition (`clearAllPartitions`).
 
-If you want plaintext gone right now without losing your session, log out - the wipe is awaited before the UI confirms. Or use the **"Cache jetzt leeren" button in Settings → Konto → "Daten auf diesem Gerät"** which triggers the same wipe path (IndexedDB + service-worker cache) while keeping you logged in. Code: `frontend/src/lib/stores/auth.ts` (`clearLocalCache`). The button is always available - it is your action to invoke regardless of the displayed cache count.
+To remove the cache without losing your session, use the **"Cache jetzt leeren" button in Settings → Konto → "Daten auf diesem Gerät"**, which triggers the same wipe path (IndexedDB + service-worker cache) while keeping you logged in. Code: `frontend/src/lib/stores/auth.ts` (`clearLocalCache`).
 
 ### 4. Service worker cache
 
@@ -278,7 +278,7 @@ Short version: **[open a private security advisory](https://github.com/danileau/
 5. Open browser DevTools → Application → Storage. Confirm:
    - `localStorage` → key `ciphra_auth` contains JWT + encrypted-vault metadata, no plaintext.
    - `sessionStorage` → key `ciphra_master_key` contains a base64 32-byte string while logged in; gone after browser close.
-   - `IndexedDB` → `ciphra_cache` / `decrypted_documents` contains plaintext document JSON while logged in; **the entire database is gone after clicking Abmelden**.
+   - `IndexedDB` → `ciphra_cache` / `encrypted_documents` contains only `id`, `user_id`, `etag` (the ciphertext) and `created_at` per document, no plaintext JSON; **the entire database is gone after clicking Abmelden**.
 6. Verify the running images were built by our public pipeline, not
    swapped underneath us. Every release image is cosign-signed (keyless,
    via GitHub Actions OIDC, logged to the public Rekor transparency log):
