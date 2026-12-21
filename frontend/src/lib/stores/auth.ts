@@ -1,4 +1,4 @@
-import { writable, derived } from 'svelte/store';
+import { writable, derived, get } from 'svelte/store';
 import { browser } from '$app/env';
 
 interface AuthState {
@@ -165,8 +165,13 @@ function createAuthStore() {
 		// flips immediately; then await the on-disk wipes so a fast
 		// hand-off-of-device doesn't leak.
 		async logout() {
+			// Revoke server-side too (SEC-12); never wait on the network.
+			const token = browser ? get({ subscribe }).token : null;
 			set(emptyState(true));
 			if (!browser) return;
+			if (token) {
+				void import('#lib/api.ts').then((m) => m.revokeSession(token)).catch(() => {});
+			}
 			localStorage.removeItem(LS_KEY);
 			sessionStorage.removeItem(SS_MASTER_KEY);
 			// Cleared on logout for the same reason it's cleared on login:

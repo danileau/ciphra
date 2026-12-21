@@ -283,7 +283,7 @@ def get_db():
 # To add one: append with the next number, set `compatible` honestly, and bump
 # SCHEMA_VERSION. Never renumber or edit a shipped migration - databases in the
 # field have already recorded it.
-SCHEMA_VERSION = 10
+SCHEMA_VERSION = 11
 
 # --- Sharing scope --------------------------------------------------------
 #
@@ -391,6 +391,18 @@ MIGRATIONS = [
      " ALTER TABLE family_grants ADD COLUMN IF NOT EXISTS grant_verifier TEXT;"
      " ALTER TABLE family_grants ALTER COLUMN grant_auth DROP NOT NULL;"
      + _PROOF_NOT_KEY_CONVERSION, True),
+    # Logout revokes the token it was called with (security review SEC-12).
+    # Before this a logged-out token stayed valid until it expired, up to
+    # JWT_EXPIRATION_HOURS. Rows only live until the token would have expired
+    # anyway; apply_audit_retention prunes them. `compatible` = True: an older
+    # image never reads the table, so after a rollback logout simply stops
+    # revoking - the pre-existing behaviour, not a broken one.
+    (11, 'revoked_tokens',
+     "CREATE TABLE IF NOT EXISTS revoked_tokens ("
+     " jti TEXT PRIMARY KEY,"
+     " user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,"
+     " expires_at TIMESTAMP WITH TIME ZONE NOT NULL);"
+     " CREATE INDEX IF NOT EXISTS revoked_tokens_expires_at ON revoked_tokens (expires_at)", True),
 ]
 
 
@@ -546,6 +558,8 @@ def generate_token(user_id: int, username: str, is_admin: bool = False, pwd_vers
         'username': username,
         'is_admin': is_admin,
         'pv': pwd_version,
+        # Token id, so logout can revoke exactly this session (revoked_tokens).
+        'jti': secrets.token_hex(16),
         'exp': datetime.now(timezone.utc) + timedelta(hours=JWT_EXPIRATION_HOURS),
         'iat': datetime.now(timezone.utc),
     }, SECRET_KEY, algorithm=JWT_ALGORITHM)
@@ -555,7 +569,7 @@ class AuthStoreUnavailable(Exception):
     """The users table could not be consulted, so no token can be trusted."""
 
 
-def _token_subject(user_id: int):
+def _token_subject(user_id: int, jti: str = ''):
     """What the DATABASE says about a token's user, right now.
 
     Returns {'password_version', 'is_admin'}, or None when the row is gone.
@@ -574,9 +588,14 @@ def _token_subject(user_id: int):
     try:
         with get_db() as conn:
             with conn.cursor() as cur:
+                # One round trip: the user row plus whether this exact token
+                # was revoked by a logout. A token from before jti existed
+                # passes '' and can never match.
                 cur.execute(
-                    "SELECT password_version, is_admin FROM users WHERE id = %s",
-                    (user_id,),
+                    "SELECT password_version, is_admin,"
+                    " EXISTS (SELECT 1 FROM revoked_tokens WHERE jti = %s) AS revoked"
+                    " FROM users WHERE id = %s",
+                    (jti or '', user_id),
                 )
                 row = cur.fetchone()
     except Exception as e:
@@ -589,6 +608,7 @@ def _token_subject(user_id: int):
     return {
         'password_version': int(row['password_version'] or 1),
         'is_admin': bool(row['is_admin']),
+        'revoked': bool(row.get('revoked')),
     }
 
 
@@ -599,9 +619,11 @@ def _decode_and_verify_token(auth_header: str):
     if not auth_header.startswith('Bearer '):
         raise PermissionError('missing')
     payload = jwt.decode(auth_header[7:], SECRET_KEY, algorithms=[JWT_ALGORITHM])
-    subject = _token_subject(payload['user_id'])
+    subject = _token_subject(payload['user_id'], str(payload.get('jti') or ''))
     if subject is None:
         raise PermissionError('gone')
+    if subject.get('revoked'):
+        raise PermissionError('revoked')
     if int(payload.get('pv', 1)) != subject['password_version']:
         raise PermissionError('stale')
     return payload, subject
@@ -622,6 +644,8 @@ def _authenticate_request():
         return None, (jsonify({'error': 'service_unavailable'}), 503)
     request.user_id = payload['user_id']
     request.username = payload['username']
+    request.token_jti = str(payload.get('jti') or '')
+    request.token_exp = int(payload.get('exp') or 0)
     return subject, None
 
 
@@ -816,6 +840,9 @@ def apply_audit_retention():
                 got = cur.fetchone()
                 if not got or not got['locked']:
                     return {'status': 'busy'}
+                # A revocation only matters until the token would have
+                # expired on its own; after that the row is dead weight.
+                cur.execute("DELETE FROM revoked_tokens WHERE expires_at < NOW()")
                 cur.execute(
                     "DELETE FROM audit_log WHERE created_at < NOW() - (%s || ' days')::interval",
                     (AUDIT_RETENTION_DAYS,),
@@ -1195,6 +1222,32 @@ def login_init():
     except Exception:
         logger.exception("login_init failed")
         return jsonify({'error': 'Login init failed'}), 500
+
+
+@app.route('/api/logout', methods=['POST'])
+@limiter.limit("30 per minute")
+@token_required
+def logout():
+    """Revoke the token this request carries (security review SEC-12).
+
+    Before this, logging out only cleared the browser: the token itself stayed
+    valid for up to JWT_EXPIRATION_HOURS, so a copy taken earlier (another
+    tab, an extension, a shared machine) kept working. Only THIS token is
+    revoked - the user's other devices stay signed in. A token from before
+    `jti` existed cannot be revoked and simply expires.
+    """
+    jti = getattr(request, 'token_jti', '')
+    if not jti:
+        return jsonify({'success': True, 'revoked': False}), 200
+    expires_at = datetime.fromtimestamp(getattr(request, 'token_exp', 0) or time.time(), timezone.utc)
+    with get_db() as conn:
+        with conn.cursor() as cur:
+            cur.execute(
+                "INSERT INTO revoked_tokens (jti, user_id, expires_at) VALUES (%s, %s, %s)"
+                " ON CONFLICT (jti) DO NOTHING",
+                (jti, request.user_id, expires_at),
+            )
+    return jsonify({'success': True, 'revoked': True}), 200
 
 
 @app.route('/api/login', methods=['POST'])
